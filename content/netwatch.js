@@ -6,7 +6,8 @@
   'use strict';
   if (window.__JAA_NETWATCH__) return;
   window.__JAA_NETWATCH__ = true;
-  const SKIP = /(parse|resume|upload|presign|s3\.|amazonaws|analytics|track|telemetry|log(ging)?\b|sentry|recaptcha|hcaptcha|captcha|autofill|validate|draft|csp|beacon|metrics|segment|datadog|hotjar|google|stripe)/i;
+  // sign-in, account and messaging calls are never an application submit (v0.6.9)
+  const SKIP = /(log-?in|sign-?in|sign-?up|auth|oauth|session|password|otp|messag|conversation|chat|search|parse|resume|upload|presign|s3\.|amazonaws|analytics|track|telemetry|log(ging)?\b|sentry|recaptcha|hcaptcha|captcha|autofill|validate|draft|csp|beacon|metrics|segment|datadog|hotjar|google|stripe)/i;
   const APPLY = /(\/applications?\b|\/apply\b|submit|job_app|applicationform|ApiSubmit)/i;
   function interesting(url) {
     try {

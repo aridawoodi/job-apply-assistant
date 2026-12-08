@@ -38,6 +38,48 @@
   }
 
   function adapter() { return JAA.sites.detect(location); }
+
+  /* v0.6.9: only a submit INSIDE a job application counts. Before, every form submit on a matched
+   * site was tracked: LinkedIn messages ("Send" is a submit button), sign-in pages, search boxes,
+   * the employee side of Workday. `el` is the submitted form / clicked button (null for a network
+   * signal, where only the page context can be checked). */
+  const ATS_KEY = /^(greenhouse|lever|ashby|workday|linkedin):/;
+  function hasVisiblePassword(root) {
+    return Array.from((root || document).querySelectorAll('input[type=password]')).some(el => C.isVisible(el));
+  }
+  // search boxes and message/comment composers that happen to be <form>s with a submit button
+  const NOT_APPLY_FORM = '[role="search"], form[role="search"], .msg-form, [class*="msg-form" i], [class*="comment-box" i], [class*="search-form" i], [class*="searchform" i]';
+  function looksLikeSearchOrChat(el) {
+    if (!el || !el.closest) return false;
+    if (el.closest(NOT_APPLY_FORM)) return true;
+    const f = el.form || el.closest('form');
+    if (!f) return false;
+    const fields = Array.from(f.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [contenteditable="true"]'));
+    // a one-box form whose box is a search field
+    return fields.length <= 2 && fields.some(x => x.type === 'search' || /\bsearch\b|\bq\b|keywords?/i.test((x.name || '') + ' ' + (x.id || '') + ' ' + (x.getAttribute('aria-label') || '') + ' ' + (x.placeholder || '')));
+  }
+  function inApplication(el) {
+    const a = adapter();
+    if (a.name === 'Practice') return true; // background keeps practice out of the real tracker
+    if (a.accountPage && a.accountPage()) return false;
+    const form = el && (el.form || (el.closest && el.closest('form')));
+    if (hasVisiblePassword(form || document)) return false;
+    if (el && looksLikeSearchOrChat(el)) return false;
+    if (a.needsApplyPage && a.needsApplyPage()) return false;
+    // *.myworkday.com is also the EMPLOYEE side of Workday (time off, expenses): only the candidate apply flow counts
+    if (a.name === 'Workday' && !document.querySelector('[data-automation-id="applyFlowPage"]') && !/^workday:/.test(JAA.jobKey(location.href))) return false;
+    const root = a.formRoot ? a.formRoot() : document;
+    if (!root) return false; // e.g. LinkedIn with no Easy Apply modal open: feed, messaging, search
+    if (el && root !== document && root.contains && !root.contains(el)) return false;
+    // generic sites, and built-in sites whose form root fell back to the whole page: the page must look
+    // like a job application (resume upload, contact fields, application words; no sign-in form)
+    if (a.generic || root === document) {
+      if (ATS_KEY.test(JAA.jobKey(location.href)) && !a.generic) return true;
+      const d = JAA.jobDetect && JAA.jobDetect.check ? JAA.jobDetect.check(document, location) : null;
+      return !!(d && d.ok);
+    }
+    return true;
+  }
   function entry(weak) {
     const a = adapter();
     const info = (a.jobInfo ? a.jobInfo() : {}) || {};
@@ -217,8 +259,9 @@
     soon();
   }
 
-  async function onSubmitSignal(how) {
+  async function onSubmitSignal(how, el) {
     if (C.isFilling() || !trackOn) return;   // never react to our own autofill
+    if (!inApplication(el || null)) return;  // not a job application: chat, sign-in, search, …
     if (how === 'submit event' && clickWait) { clickWait('submit'); return; }
     const now = Date.now();
     if (now - lastSubmitAt < 2500) return;    // click + submit + network for the same press
@@ -250,7 +293,7 @@
   }
 
   // 1) native submit (Enter key or a real submit button) — capture phase, never cancelled here
-  window.addEventListener('submit', () => onSubmitSignal('submit event'), true);
+  window.addEventListener('submit', e => onSubmitSignal('submit event', e.target), true);
   // 2) the user's click on the real Submit button (React apps often submit via fetch on click)
   document.addEventListener('click', e => {
     if (!e.isTrusted) return; // our own autofill clicks are synthetic and ignored
@@ -258,7 +301,8 @@
     if (!b || b.closest('#jaa-host')) return;
     const txt = C.textOf(b) || b.value || b.getAttribute('aria-label') || '';
     const isSubmitType = (b.tagName === 'BUTTON' && b.type === 'submit' && b.form) || (b.tagName === 'INPUT' && b.type === 'submit');
-    if (SUBMIT_TEXT.test(txt) || (isSubmitType && /submit|apply|send/i.test(txt))) onSubmitSignal('click');
+    // "send" alone is not an application submit (LinkedIn's message Send button is type=submit)
+    if (SUBMIT_TEXT.test(txt) || (isSubmitType && /\b(submit|apply)\b/i.test(txt))) onSubmitSignal('click', b);
   }, true);
   // 3) the site's own POST to its apply endpoint (seen by content/netwatch.js)
   window.addEventListener('message', e => {
@@ -282,10 +326,11 @@
     const r = await send({ type: 'tracker:pending', key: JAA.jobKey(location.href) });
     if (r && r.pending) {
       startWatch(null, true);
-    } else if (CONFIRM_URL.test(location.pathname)) {
+    } else if (CONFIRM_URL.test(location.pathname) && ATS_KEY.test(JAA.jobKey(location.href))) {
+      // only a known job board's confirmation URL; a /success or /thanks page elsewhere is not an application
       report('confirmed', 'URL ' + location.pathname, true);
     }
   })();
 
-  JAA.track = { confirmedNow, errorsNow, onSubmitSignal, isWatching: () => !!watching };
+  JAA.track = { confirmedNow, errorsNow, onSubmitSignal, inApplication, isWatching: () => !!watching };
 })();

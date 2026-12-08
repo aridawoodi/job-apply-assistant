@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.9 (unreleased): Resume upload, tracker and model download fixes
+- **Fixed (issue #9):** a PDF resume was saved as an empty 0 KB file, so job sites received a blank upload
+  (tailoring a PDF resume failed for the same reason). The PDF reader was handed the original file bytes and
+  emptied them while reading; it now gets a copy. Word (.docx) resumes were not affected.
+  If your resume was saved by an earlier version, Options and the toolbar popup now say so: drop the same
+  file in Options → Resume once to fix it. An empty file is never attached to an application.
+- **Fixed:** the tracker logged things that aren't job applications: LinkedIn messages (the Send button),
+  sign-in pages, search boxes, and the employee side of Workday (for example a time-off request). A submit
+  now counts only inside a job application form: LinkedIn's Easy Apply window, the application form on
+  Greenhouse, Lever, Ashby and other job boards, or Workday's candidate apply steps. On other sites the
+  page must look like an application, and never one with a password field. A "/success" or "/thanks" page
+  only counts as a confirmation on a job board.
+- **Changed:** no more "run `ollama pull …` in a terminal" messages. A missing model downloads in the browser:
+  choose a model in Options → Local AI and save, and it downloads by itself with progress and Cancel;
+  **Test connection** offers a one-click **Download** when the model isn't there.
+- No permission changes. Nothing is counted or sent anywhere.
+
 ## 0.6.8 (2026-10-31): Trust fixes and a review panel (local, not submitted)
 - **Fixed:** a saved "I don't wish to answer" / "Decline to self-identify" self-identification answer always
   picks the form's own decline option (any wording), and never "Yes" or a near match. Self-identification
