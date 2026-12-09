@@ -145,7 +145,9 @@
       .s:hover{border-color:#4f46e5;color:#3730a3}
       .lock{color:#94a3b8;font-size:11px;margin-top:12px;text-align:center}`;
     const notes = h('textarea', { placeholder: 'Notes (optional): who referred you, what to follow up on…' });
-    const rem = h('input', { type: 'date' });
+    const today = new Date();
+    const value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const rem = h('input', { type: 'date', value });
     const close = () => host.remove();
     const save = async () => {
       if (notes.value.trim() || rem.value) await send({ type: 'tracker:update', entry: ent || { key: row.key }, patch: { notes: notes.value.trim(), reminderAt: rem.value } });
