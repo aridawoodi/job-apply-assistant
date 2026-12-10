@@ -119,6 +119,12 @@
     <label class="check"><input id="s_overwriteExisting" type="checkbox"> Overwrite fields that already have a value</label>
     <label class="check"><input id="s_chatHistory" type="checkbox"> Keep the assistant chat history for each job posting</label>
     <p><button id="test" type="button" class="secondary">Test connection</button> <span id="testOut" class="muted"></span></p>
+    <div id="pullBox" class="row" hidden style="gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="pullBtn" type="button" class="primary"></button>
+      <progress id="pullBar" max="100" value="0" hidden style="width:220px"></progress>
+      <span id="pullTxt" class="muted" role="status" aria-live="polite"></span>
+      <button id="pullCancel" type="button" class="secondary" hidden>Cancel</button>
+    </div>
   </section>
 
   <section id="sites"><h2>Sites</h2>

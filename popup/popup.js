@@ -247,6 +247,9 @@ async function fill(generic) {
   $('generic').onclick = () => fill(true);
   $('opts').onclick = e => { e.preventDefault(); openSection('profile'); };
   $('tracker').onclick = e => { e.preventDefault(); openSection('tracker'); };
+  // issue #9: PDFs imported before 0.6.9 were saved as 0 KB; ask for a re-import
+  chrome.storage.local.get('resume').then(({ resume }) => { if (JAA.resumeEmpty(resume)) $('emptyResume').hidden = false; }).catch(() => {});
+  $('emptyResumeFix').onclick = e => { e.preventDefault(); openSection('resume'); };
   const openSetup = step => chrome.runtime.sendMessage({ type: 'onboarding:open', step }, () => { void chrome.runtime.lastError; window.close(); });
   $('setupLink').onclick = e => { e.preventDefault(); openSetup(''); };
   initChecklist(checkAI);

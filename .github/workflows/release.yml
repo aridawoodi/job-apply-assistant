@@ -1,0 +1,136 @@
+# Release to the Chrome Web Store. Setup and day-to-day use: docs/RELEASING.md
+#
+#   Push a version tag (git tag v0.6.9 && git push origin v0.6.9)
+#     → lint + tests + "tag matches manifest.json" + build the zip
+#     → waits for your approval (GitHub environment "chrome-web-store")
+#     → uploads to the Chrome Web Store and submits for review
+#     → GitHub Release with the zip and the CHANGELOG notes
+#
+#   Actions → release → Run workflow: "check" tests the credentials without uploading anything.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = test sign-in only · publish = goes live when approved · staged = you publish after approval · upload-only = upload a draft'
+        type: choice
+        options: [check, publish, staged, upload-only]
+        default: check
+
+# one release at a time; never cancel a half-finished upload
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      zip: ${{ steps.build.outputs.zip }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Lint (syntax, manifest, no remote code, no personal data)
+        run: node scripts/lint.js
+      - name: Unit tests
+        run: for f in dev-tests/unit-*.js; do echo "== $f"; node "$f" || exit 1; done
+      - name: Version check
+        id: ver
+        run: |
+          v=$(node -p "require('./manifest.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match manifest.json version $v. Bump manifest.json (and lib/defaults.js VERSION), commit, then tag v$v."
+            exit 1
+          fi
+          d=$(node -e "global.self=global;require('./lib/defaults.js');console.log(JAA.VERSION)")
+          if [ "$d" != "$v" ]; then echo "::error::lib/defaults.js VERSION is $d but manifest.json is $v."; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && ! grep -q "^## $v " CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $v ' section."; exit 1
+          fi
+      - name: Build the store zip
+        id: build
+        run: |
+          python3 scripts/build.py
+          echo "zip=$(ls dist/*.zip)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store-zip
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    # Settings → Environments → chrome-web-store: add yourself as a required reviewer and allow only v* tags
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write   # for keyless sign-in to Google (Workload Identity Federation)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false   # this job holds store credentials: no shared caches
+      - uses: actions/download-artifact@v8
+        with:
+          name: store-zip
+          path: dist
+      - name: Sign in to Google (keyless)
+        id: auth
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Upload to the Chrome Web Store
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_SA_KEY: ${{ secrets.CWS_SA_KEY }}           # only used when keyless sign-in isn't set up
+          MODE: ${{ github.event_name == 'push' && (vars.CWS_TAG_MODE || 'publish') || inputs.mode }}
+          ZIP: ${{ needs.verify.outputs.zip }}
+        run: |
+          case "$MODE" in
+            check)       node scripts/cws-publish.js --check ;;
+            publish)     node scripts/cws-publish.js "$ZIP" ;;
+            staged)      node scripts/cws-publish.js "$ZIP" --staged ;;
+            upload-only) node scripts/cws-publish.js "$ZIP" --upload-only ;;
+            *) echo "::error::Unknown mode $MODE"; exit 1 ;;
+          esac
+
+  github-release:
+    needs: [verify, publish]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: store-zip
+          path: dist
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.verify.outputs.version }}
+        run: |
+          awk -v v="$V" '$0 ~ "^## "v" " {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --title "v$V" --notes-file notes.md --verify-tag

@@ -97,6 +97,7 @@ function profileCompletion() {
   if (!(p.workHistory || []).some(j => j.company || j.title)) missing.push('Add work experience');
   if (!(p.skills || []).length) missing.push('Add skills');
   if (!state.resume) missing.push('Upload a resume');
+  else if (JAA.resumeEmpty(state.resume)) missing.push('Re-import your resume (the saved copy is empty)');
   return { ok: !missing.length, missing };
 }
 
@@ -385,7 +386,11 @@ function profileChangedElsewhere(p) {
 
 function renderResume() {
   const r = state.resume;
-  $('resumeInfo').textContent = r ? `Master resume: ${r.name} (${Math.round((r.size || 0) / 1024)} KB). Drop a new file below to replace it.` : 'No resume saved yet. Drop your PDF or Word resume below.';
+  const empty = JAA.resumeEmpty(r);
+  $('resumeInfo').textContent = !r ? 'No resume saved yet. Drop your PDF or Word resume below.'
+    : empty ? `⚠ Your saved resume "${r.name}" is empty (0 KB), so job sites would get a blank file. Drop the same file below again to fix it (an earlier version saved PDFs incorrectly).`
+      : `Master resume: ${r.name} (${Math.max(1, Math.round((r.size || 0) / 1024))} KB). Drop a new file below to replace it.`;
+  $('resumeInfo').classList.toggle('bad', empty);
   $('resumeRemove').hidden = !r;
 }
 function mountImporter() {
@@ -564,6 +569,44 @@ function saveExperience(list) {
   return expSaving;
 }
 function dirty() { dirtyFlag = true; $('saved').textContent = 'Unsaved changes'; }
+/* v0.6.9: download a missing Ollama model here (Ollama's /api/pull via the background), never a terminal.
+ * auto=true starts right away (the user just chose this model and saved); otherwise one click. */
+let pulling = null;
+function offerPull(model, auto) {
+  if (!model || pulling) return;
+  const box = $('pullBox'), btn = $('pullBtn'), bar = $('pullBar'), txt = $('pullTxt');
+  box.hidden = false; btn.hidden = false; btn.disabled = false; bar.hidden = true; $('pullCancel').hidden = true;
+  txt.className = 'muted'; txt.textContent = '';
+  btn.textContent = '⬇ Download ' + model;
+  btn.onclick = () => startPull(model);
+  if (auto) startPull(model);
+}
+function startPull(model) {
+  const btn = $('pullBtn'), bar = $('pullBar'), txt = $('pullTxt');
+  btn.hidden = true; bar.hidden = false; bar.value = 0; $('pullCancel').hidden = false;
+  txt.className = 'muted'; txt.textContent = 'Downloading ' + model + '…';
+  pulling = JAA.page.task({ mode: 'pull', model }, m => {
+    if (m.type !== 'progress') return;
+    bar.value = m.pct || 0;
+    txt.textContent = m.total ? `Downloading ${model}: ${JAA.page.fmtBytes(m.completed)} of ${JAA.page.fmtBytes(m.total)} (${m.pct}%)` : (m.status || 'Downloading…');
+  });
+  pulling.then(() => {
+    bar.value = 100; $('pullCancel').hidden = true;
+    txt.className = 'good'; txt.textContent = model + ' is downloaded and ready ✓';
+    $('testOut').textContent = '';
+  }).catch(e => {
+    $('pullCancel').hidden = true; bar.hidden = true;
+    txt.className = 'bad'; txt.textContent = e.message || String(e);
+    $('pullBtn').hidden = false; $('pullBtn').textContent = '⬇ Try again: ' + model;
+  }).finally(() => { pulling = null; });
+}
+// after Save: if the chosen model isn't on this computer yet, download it without asking for a terminal
+async function ensureModel(prevModel) {
+  if (!state.settings || state.settings.model === prevModel) return;
+  const st = await JAA.page.send({ type: 'ollama:status' });
+  if (st && st.reachable && st.originOk !== false && !st.hasModel) offerPull(state.settings.model, true);
+}
+
 async function save() {
   readProfile(); readSettings();
   // drop empty "+ Add" rows
@@ -579,7 +622,9 @@ async function save() {
   await expSaving;
   const out = await writeProfile(state.profile);
   state.profile = clone(out); state.base = clone(out);
+  const { settings: prevSettings = {} } = await chrome.storage.local.get('settings');
   await chrome.storage.local.set({ answerBank: state.answerBank, settings: state.settings });
+  ensureModel(prevSettings.model).catch(() => {}); // a newly chosen model starts downloading by itself
   dirtyFlag = false;
   $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString();
   renderBank();
@@ -755,8 +800,10 @@ async function renderSites() {
       if (!r) { out.className = 'bad'; out.textContent = 'No reply from background.'; return; }
       out.className = r.ok ? 'good' : 'bad';
       out.textContent = r.ok ? `Connected ✓  Model "${state.settings.model}" is ready. Installed: ${r.models.join(', ')}` : r.error + (r.models && r.models.length ? `\nInstalled: ${r.models.join(', ')}` : '');
+      if (r.missingModel) offerPull(r.missingModel, false);
     });
   };
+  $('pullCancel').onclick = () => { if (pulling) pulling.cancel(); };
 
   $('export').onclick = () => {
     readProfile(); readSettings();

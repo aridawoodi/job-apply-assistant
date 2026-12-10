@@ -54,7 +54,7 @@ const check = (cond, msg) => { console.log((cond ? '  PASS ' : '  FAIL ') + msg)
   const badge = async page => sw.evaluate(async url => { const [t] = await chrome.tabs.query({ url }); return t ? chrome.action.getBadgeText({ tabId: t.id }) : null; }, page.url().split('?')[0] + '*');
   const toast = page => page.evaluate(() => { const h = document.getElementById('jaa-toast-host'); return h ? h.shadowRoot.querySelector('.t').innerText : ''; });
   // v0.5: a confirmed submit opens the "Application tracked ✓" modal (notes + reminder) instead of the toast
-  const confirmedUi = page => page.waitForFunction(() => { const m = document.getElementById('jaa-tracked-host'); const t = document.getElementById('jaa-toast-host'); return (m && /Application tracked/.test(m.shadowRoot.querySelector('.m').innerText) && 'modal: Application tracked ✓') || (t && /confirmed/i.test(t.shadowRoot.querySelector('.t').innerText) && 'toast'); }, null, { timeout: 8000 }).then(h => h.jsonValue()).catch(() => '');
+  const confirmedUi = page => page.waitForFunction(() => { const m = document.getElementById('jaa-tracked-host'); const t = document.getElementById('jaa-toast-host'); return (m && /Application (tracked|submitted)/i.test(m.shadowRoot.querySelector('.m').innerText) && 'modal: Application submitted ✓') || (t && /confirmed/i.test(t.shadowRoot.querySelector('.t').innerText) && 'toast'); }, null, { timeout: 8000 }).then(h => h.jsonValue()).catch(() => '');
 
   console.log('\nA) Greenhouse SPA: Fill, then Alex submits immediately -> confirmation text');
   const a = await ctx.newPage();

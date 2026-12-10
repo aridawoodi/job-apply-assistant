@@ -628,6 +628,7 @@
         if (!on('resume')) return OFF;
         const t = pickTailored(f, data);
         if (t) return { value: t, source: 'rule', key: 'resume', tailored: true };
+        if (data.resume && JAA.resumeEmpty(data.resume)) return { missing: 'resume', noLLM: true, why: 'Your saved resume is empty (0 KB). Re-import it in Options → Resume' };
         return data.resume ? { value: data.resume, source: 'rule', key: 'resume' } : { missing: 'resume', noLLM: true };
       }
       return { skip: 'File upload: not sure what this one is for.' };
@@ -967,7 +968,10 @@
       case 'listbutton':
         return fillListButton(f, Array.isArray(value) ? value[0] : String(value), alts);
       case 'file': {
+        if (!value || !value.dataUrl) return { ok: false, why: 'No file saved to attach' };
         const file = dataUrlToFile(value);
+        // never attach an empty file (issue #9: a 0 KB resume was uploaded as if it were real)
+        if (!file.size) return { ok: false, why: 'Your saved file is empty (0 KB). Re-import your resume in Options, then try again.' };
         const dt = new DataTransfer();
         dt.items.add(file);
         f.el.files = dt.files;

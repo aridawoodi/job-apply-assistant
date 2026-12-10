@@ -10,6 +10,10 @@ const ORIGINS_HINT =
   'Ollama refused the request (403). The extension normally fixes this by itself. Make sure Chrome is up to date (version 110 or newer), ' +
   'then open the extension menu → Setup → "Fix connection" for a one-time fix.';
 
+// v0.6.9: never ask for a terminal command. A missing model is downloaded from Options → Local AI
+// (or Setup) through Ollama's own API (pullModel below).
+const missingModelMsg = m => `Model "${m}" isn't downloaded yet. Open Options → Local AI: it downloads there with one click (no terminal needed).`;
+
 function trimUrl(u) { return String(u || '').replace(/\/+$/, ''); }
 
 async function fetchWithTimeout(url, opts, timeoutMs) {
@@ -58,13 +62,14 @@ async function testConnection(overrides) {
   return {
     ok: hasModel,
     models,
-    error: hasModel ? null : `Connected, but model "${s.model}" isn't downloaded. Run: ollama pull ${s.model}`
+    missingModel: hasModel ? '' : s.model,
+    error: hasModel ? null : `Connected, but model "${s.model}" isn't downloaded yet.`
   };
 }
 
 const KEEP_ALIVE = '30m';
 const NUM_CTX = 4096;
-const SLOW_MODEL_HINT = ' On an 8 GB Mac, qwen2.5:3b is much faster than bigger or "thinking" models: run `ollama pull qwen2.5:3b` and set it in Options → Local AI.';
+const SLOW_MODEL_HINT = ' On an 8 GB computer, qwen2.5:3b is much faster than bigger or "thinking" models: set it in Options → Local AI (it downloads there with one click).';
 
 function profileFacts(profile, essay) {
   const facts = JSON.parse(JSON.stringify(profile));
@@ -251,7 +256,7 @@ async function warmUp(force) {
       // /api/generate with no prompt just loads the model and keeps it resident
       const res = await postOllama(base, '/api/generate', { model: settings.model, keep_alive: KEEP_ALIVE, think: false, stream: false }, Math.max(60, settings.llmFirstTimeoutSec || 180) * 1000);
       if (res.status === 403) return { ok: false, error: ORIGINS_HINT };
-      if (res.status === 404) return { ok: false, error: `Model "${settings.model}" not found. Run: ollama pull ${settings.model}` };
+      if (res.status === 404) return { ok: false, missingModel: settings.model, error: missingModelMsg(settings.model) };
       if (!res.ok) return { ok: false, error: `Ollama warm-up HTTP ${res.status}` };
       warm.at = Date.now();
       return { ok: true, ms: Date.now() - t0 };
@@ -463,7 +468,7 @@ async function answerQuestionsRaw(questions, opts) {
     const t0 = Date.now();
     const r = await streamOllama(base, '/api/chat', body, { totalMs: timeoutSec * 1000 });
     if (r.status === 403) return { ok: false, fatal: true, error: ORIGINS_HINT, engine: 'ollama' };
-    if (r.status === 404) return { ok: false, fatal: true, error: `Model "${settings.model}" not found. Run: ollama pull ${settings.model}`, engine: 'ollama' };
+    if (r.status === 404) return { ok: false, fatal: true, missingModel: settings.model, error: missingModelMsg(settings.model), engine: 'ollama' };
     if (r.network) return { ok: false, fatal: true, error: explainFetchError(r, base, timeoutSec), engine: 'ollama' };
     const hint = !/qwen2\.5:3b/.test(settings.model) ? SLOW_MODEL_HINT : '';
     if (r.timeout) {
@@ -577,7 +582,7 @@ chrome.runtime.onConnect.addListener(port => {
       messages
     }, { totalMs: Math.max(timeoutSec, 60) * 1000 * 2, idleMs: timeoutSec * 1000, onDelta: (d, all) => post({ type: 'delta', text: visibleText(all).replace(/\n?\s*ACTION\s*:?[\s\S]*$/, '') }) });
     if (r.status === 403) return post({ type: 'error', error: ORIGINS_HINT });
-    if (r.status === 404) return post({ type: 'error', error: `Model "${settings.model}" not found. Run: ollama pull ${settings.model}` });
+    if (r.status === 404) return post({ type: 'error', missingModel: settings.model, error: missingModelMsg(settings.model) });
     if (r.network) return post({ type: 'error', error: explainFetchError(r, base, timeoutSec) });
     if (!r.ok && !r.timeout) return post({ type: 'error', error: `Ollama error HTTP ${r.status}: ${String(r.error || '').slice(0, 200)}` });
     warm.at = Date.now(); warm.model = settings.model;
@@ -1235,7 +1240,7 @@ async function runExtract(msg, settings, base, post, signal) {
     timings[p.key] = Math.round((Date.now() - t1) / 100) / 10;
     // problems that will hit every section: stop and let the importer explain
     if (r.status === 403) return post({ type: 'error', error: ORIGINS_HINT });
-    if (r.status === 404) return post({ type: 'error', error: `Model "${settings.model}" isn't downloaded yet. Open Setup to download it.` });
+    if (r.status === 404) return post({ type: 'error', missingModel: settings.model, error: missingModelMsg(settings.model) });
     if (r.network) return post({ type: 'error', error: explainFetchError(r, base, 0) });
     const data = r.ok || r.timeout ? parseModelJson(stripThink(r.text)) : null;
     ai[p.key] = data || { error: r.timeout ? 'took too long' : (!r.ok ? 'Ollama error ' + String(r.error || r.status).slice(0, 120) : 'no usable JSON') };
@@ -1265,7 +1270,7 @@ async function runTask(msg, post, signal) {
   const r = await streamOllama(base, '/api/chat', { model: settings.model, think: false, format: 'json', keep_alive: KEEP_ALIVE, options: opts, messages },
     { totalMs: (msg.timeoutSec || 420) * 1000, idleMs: 120000, onDelta: (d, all) => { chars = all.length; if (chars % 40 < d.length) post({ type: 'progress', chars }); } });
   if (r.status === 403) return post({ type: 'error', error: ORIGINS_HINT });
-  if (r.status === 404) return post({ type: 'error', error: `Model "${settings.model}" isn't downloaded yet. Open Setup to download it.` });
+  if (r.status === 404) return post({ type: 'error', missingModel: settings.model, error: missingModelMsg(settings.model) });
   if (r.network) return post({ type: 'error', error: explainFetchError(r, base, 0) });
   if (!r.ok && !r.timeout) return post({ type: 'error', error: 'Ollama error: ' + String(r.error || r.status).slice(0, 200) });
   const data = parseModelJson(stripThink(r.text));

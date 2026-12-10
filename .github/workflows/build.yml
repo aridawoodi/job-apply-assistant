@@ -9,20 +9,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-      - uses: actions/setup-python@v5
+          node-version: 24
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Lint (syntax, manifest, no remote code, no personal data)
         run: node scripts/lint.js
       - name: Unit tests
-        run: node dev-tests/unit-v4.js && node dev-tests/unit-v6.js && node dev-tests/unit-rating.js && node dev-tests/unit-v068.js
+        run: for f in dev-tests/unit-*.js; do echo "== $f"; node "$f" || exit 1; done
       - name: Build the store zip
         run: python3 scripts/build.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: job-apply-assistant-zip
           path: dist/*.zip
