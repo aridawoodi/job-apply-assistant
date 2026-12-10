@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.9 (unreleased): Resume upload, tracker and model download fixes
+## 0.6.9 (2026-12-09): Resume upload, tracker and model download fixes
 - **Fixed (issue #9):** a PDF resume was saved as an empty 0 KB file, so job sites received a blank upload
   (tailoring a PDF resume failed for the same reason). The PDF reader was handed the original file bytes and
   emptied them while reading; it now gets a copy. Word (.docx) resumes were not affected.
