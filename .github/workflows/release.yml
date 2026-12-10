@@ -35,11 +35,11 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       zip: ${{ steps.build.outputs.zip }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-      - uses: actions/setup-python@v5
+          node-version: 24
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Lint (syntax, manifest, no remote code, no personal data)
@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 scripts/build.py
           echo "zip=$(ls dist/*.zip)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: store-zip
           path: dist/*.zip
@@ -80,18 +80,19 @@ jobs:
       contents: read
       id-token: write   # for keyless sign-in to Google (Workload Identity Federation)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-      - uses: actions/download-artifact@v4
+          node-version: 24
+          package-manager-cache: false   # this job holds store credentials: no shared caches
+      - uses: actions/download-artifact@v8
         with:
           name: store-zip
           path: dist
       - name: Sign in to Google (keyless)
         id: auth
         if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
@@ -121,8 +122,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: store-zip
           path: dist
