@@ -182,6 +182,7 @@ page keeps a manual `OLLAMA_ORIGINS` fallback for unusual setups.
 manifest.json            MV3 manifest
 background.js            service worker: Ollama calls, Origin rule, model download, resume tasks, sessions, backups, tracker
 lib/defaults.js          default settings, profile schema, storage loader (shared)
+lib/profiles.js          several profiles: switching, safe writes, restore
 lib/resume.js            PDF/DOCX parsing (local), regex facts, model-output validation, profile mapping
 lib/extract.js           resume sections/entries by rules, per-section AI prompts, validation + merge
 lib/tailor.js            tailoring prompt, fact validation, rules, file names

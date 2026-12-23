@@ -226,7 +226,7 @@
       const answer = async v => {
         chips.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
         me(v === null ? 'Skip' : v);
-        if (v !== null) { const st = await chrome.storage.local.get('profile'); const p = JAA.merge(JAA.EMPTY_PROFILE, st.profile); setp(p, Q.k, v); await chrome.storage.local.set({ profile: p }); }
+        if (v !== null) { await JAA.profiles.update('', b => { const p = JAA.merge(JAA.EMPTY_PROFILE, b.profile); setp(p, Q.k, v); return { profile: p }; }); }
         next(); box.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
       (Q.chips || []).forEach(c => chips.appendChild(h('button', { class: 'chip', type: 'button', onclick: () => answer(c) }, c)));

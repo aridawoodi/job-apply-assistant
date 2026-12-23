@@ -185,14 +185,15 @@ function initChecklist(done) {
   });
 }
 
-async function fill(generic) {
+async function fill() {
   filling = true; $('rate').hidden = true;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const btn = generic ? $('generic') : $('fill');
+  const btn = $('fill');
   btn.disabled = true; const old = btn.textContent; btn.textContent = 'Filling…';
   setFlow(2);
   try {
-    const useGeneric = generic || !siteOf(tab.url).supported;
+    const site = siteOf(tab.url);
+    const useGeneric = !!site.stub || !site.supported; // sites that aren't built in get the careful generic fill
     let r = await sendToTab(tab.id, { type: 'jaa:fill', generic: useGeneric });
     if (r && r.noReceiver) {
       await inject(tab.id);
@@ -224,9 +225,8 @@ async function fill(generic) {
   else if (s.stub) {
     $('note').textContent = `${s.name} detected. Using careful generic fill for now — review everything; you still submit.`;
     $('fill').textContent = '⚡ Try fill on this page';
-    $('generic').hidden = true;
   }
-  else if (!s.supported) { $('note').textContent = 'Works on most application forms. Fill types your profile into this page; check everything, then submit yourself.'; $('generic').hidden = false; }
+  else if (!s.supported) { $('note').textContent = 'Works on most application forms. Fill types your profile into this page; check everything, then submit yourself.'; }
   else if (s.wizard) $('note').textContent = 'Fills the open step. You press Next yourself; I never press Submit.';
   else $('note').textContent = 'Ready — fill from your profile, review on the page, then you submit.';
   $('ver').textContent = 'v' + chrome.runtime.getManifest().version + ' · local AI';
@@ -234,7 +234,7 @@ async function fill(generic) {
   $('gear').onclick = () => openSection('profile');
   $('backup').onclick = e => { e.preventDefault(); openSection('backups'); };
 
-  $('fill').onclick = () => fill(!!s.stub);
+  $('fill').onclick = () => fill();
   $('profile').onclick = () => openPanel('profile');
   $('openPanel').onclick = () => openPanel('assistant');
   const tour = e => { if (e) e.preventDefault(); chrome.runtime.sendMessage({ type: 'tour:open' }, () => { void chrome.runtime.lastError; window.close(); }); };
@@ -244,12 +244,27 @@ async function fill(generic) {
   chrome.storage.local.get(['whatsNew', 'settings']).then(({ whatsNew, settings }) => {
     if (whatsNew && !whatsNew.seen && whatsNew.from && !(settings && settings.whatsNew === false)) { $('wnv').textContent = whatsNew.version; $('whatsnew').hidden = false; }
   });
-  $('generic').onclick = () => fill(true);
   $('opts').onclick = e => { e.preventDefault(); openSection('profile'); };
   $('tracker').onclick = e => { e.preventDefault(); openSection('tracker'); };
   // issue #9: PDFs imported before 0.6.9 were saved as 0 KB; ask for a re-import
   chrome.storage.local.get('resume').then(({ resume }) => { if (JAA.resumeEmpty(resume)) $('emptyResume').hidden = false; }).catch(() => {});
   $('emptyResumeFix').onclick = e => { e.preventDefault(); openSection('resume'); };
+  // more than one profile: choose which one Fill uses
+  const drawProfiles = idx => {
+    const sel = $('profPick'); sel.innerHTML = '';
+    idx.list.forEach(p => sel.appendChild(new Option(p.name, p.id)));
+    sel.value = idx.active; $('profRow').hidden = idx.list.length < 2;
+  };
+  JAA.profiles.list().then(drawProfiles).catch(() => {});
+  $('profPick').onchange = async () => {
+    const name = $('profPick').selectedOptions[0].text;
+    const r = await JAA.profiles.switchTo($('profPick').value);
+    drawProfiles(await JAA.profiles.list());
+    $('profNote').hidden = false;
+    $('profNote').textContent = r.ok ? `Now using "${name}". If this page is already filled, press Fill again to replace the other profile’s answers.` : r.error;
+    const { resume } = await chrome.storage.local.get('resume');
+    $('emptyResume').hidden = !JAA.resumeEmpty(resume);
+  };
   const openSetup = step => chrome.runtime.sendMessage({ type: 'onboarding:open', step }, () => { void chrome.runtime.lastError; window.close(); });
   $('setupLink').onclick = e => { e.preventDefault(); openSetup(''); };
   initChecklist(checkAI);

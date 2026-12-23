@@ -16,7 +16,7 @@ const SECTIONS = [
 ];
 const STYLE_FIELDS = [['toneNotes', 'Tone notes (e.g. "direct, warm, concrete examples, no buzzwords, short sentences")', 'textarea'], ['writingSamples', 'Writing samples: a few paragraphs you wrote yourself', 'textarea']];
 
-const state = { profile: null, answerBank: [], settings: null, resume: null, applications: [] };
+const state = { profile: null, answerBank: [], settings: null, resume: null, applications: [], profileId: '', profileList: [] };
 const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const set = (o, path, v) => { const ks = path.split('.'); let a = o; ks.slice(0, -1).forEach(k => { a[k] = a[k] || {}; a = a[k]; }); a[ks[ks.length - 1]] = v; };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -396,7 +396,8 @@ function renderResume() {
 function mountImporter() {
   JAA.importer.mount($('importer'), {
     useAI: () => $('importAI').checked, // read when a file is imported
-    onSaved: async () => { const all = await JAA.loadAll(); setProfile(all.profile); state.resume = all.resume; renderProfile(); renderResume(); $('saved').textContent = 'Profile updated from your resume'; }
+    profileId: () => state.profileId,
+    onSaved: async () => { if (switchedAway) { if (!dirtyFlag) location.reload(); return; } const all = await JAA.loadAll(); setProfile(all.profile); state.resume = all.resume; renderProfile(); renderResume(); $('saved').textContent = 'Profile updated from your resume'; }
   });
 }
 
@@ -430,7 +431,7 @@ async function renderLibrary() {
   list.forEach(t => {
     const app = state.applications.find(a => a.tailoredId === t.id || (t.jobKey && a.key === t.jobKey));
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${esc(fmtFull(t.createdAt))}</td><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.url)}</a>` : esc(t.title)}<div class="muted small">${esc(t.company)}</div></td>
+    tr.innerHTML = `<td>${esc(fmtFull(t.createdAt))}</td><td>${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title || t.url)}</a>` : esc(t.title)}<div class="muted small">${esc(t.company)}${usedProfile({ profileId: t.profileId })}</div></td>
       <td class="muted">${t.changes || 0} · ${t.pages || '?'} p.</td><td>${(t.files || []).map((f, k) => `<a class="dl" href="#" data-dl="${esc(t.id)}" data-k="${k}">⬇ ${/pdf/.test(f.mime) ? 'PDF' : 'Word'}</a>`).join('')}</td>
       <td class="muted">${app ? esc(app.status || '') : 'not in tracker'}</td><td><button class="x" data-tdel="${esc(t.id)}" type="button" title="Delete">×</button></td>`;
     tb.appendChild(tr);
@@ -460,6 +461,8 @@ function appMatches(a) {
   if (q && ![a.company, a.title, a.site, a.notes, a.location].join(' ').toLowerCase().includes(q)) return false;
   return true;
 }
+// "Default" says nothing while it is the only profile
+const usedProfile = a => { if (!a.profileId) return ''; const p = state.profileList.find(x => x.id === a.profileId); return p && state.profileList.length < 2 ? '' : ' · profile: ' + esc(p ? p.name : (a.profileName || 'deleted')); };
 function renderApps() {
   const tb = $('appRows');
   const sel = $('appStage');
@@ -481,7 +484,7 @@ function renderApps() {
     const cls = a.status === 'Applied' ? 'st-ok' : a.status === 'Error - not sent' ? 'st-err' : a.status === 'Submitted' ? 'st-wait' : '';
     const meta = [a.site, a.location, a.salary].filter(Boolean).map(esc).join(' · ');
     tr.innerHTML = `<td><button type="button" class="star${a.bookmarked ? ' on' : ''}" data-star="${i}" title="${a.bookmarked ? 'Saved job' : 'Save job'}">${a.bookmarked ? '★' : '☆'}</button></td>
-      <td><b>${esc(a.company)}</b><div><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title || a.url)}</a></div><div class="muted small">${meta}${a.via === 'tracked' ? ' · tracked without Fill' : ''}</div><div class="muted small">Last activity ${esc(fmt(a.date))}</div></td>
+      <td><b>${esc(a.company)}</b><div><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title || a.url)}</a></div><div class="muted small">${meta}${a.via === 'tracked' ? ' · tracked without Fill' : ''}${usedProfile(a)}</div><div class="muted small">Last activity ${esc(fmt(a.date))}</div></td>
       <td><div class="stepper">${steps}</div><div class="stdates">${dates}</div></td>
       <td><textarea data-notes="${i}" placeholder="Notes">${esc(a.notes || '')}</textarea><input type="date" data-rem="${i}" value="${esc(a.reminderAt || '')}" title="Reminder date"></td>
       <td><span class="pill-st ${cls}">${esc(a.status || '')}</span>${a.lastError && a.status === 'Error - not sent' ? `<div class="bad small" title="${esc(a.lastError)}">${esc(a.lastError.slice(0, 80))}</div>` : ''}
@@ -547,12 +550,16 @@ const pageOpenedAt = new Date().toISOString();
 const clone = o => JSON.parse(JSON.stringify(o || {}));
 let lastWritten = '';
 function setProfile(p) { state.profile = JAA.migrateProfile(JAA.merge(JAA.EMPTY_PROFILE, p)); state.base = clone(state.profile); }
-async function writeProfile(mine) {
-  const { profile: stored } = await chrome.storage.local.get('profile');
-  const latest = JAA.migrateProfile(JAA.merge(JAA.EMPTY_PROFILE, stored));
-  const out = JAA.mergeEdits(state.base, mine, latest);
-  lastWritten = JSON.stringify(out);
-  await chrome.storage.local.set({ profile: out });
+// Writes to the profile this page shows (state.profileId), even if you switched profiles somewhere else.
+// more(bundle) can add other parts of the same profile (the answer bank) to the same write.
+async function writeProfile(mine, more) {
+  let out = null;
+  const r = await JAA.profiles.update(state.profileId, b => {
+    out = JAA.mergeEdits(state.base, mine, JAA.migrateProfile(JAA.merge(JAA.EMPTY_PROFILE, b.profile)));
+    lastWritten = JSON.stringify(out);
+    return Object.assign({ profile: out }, more ? more(b) : null);
+  });
+  if (!r.ok) throw new Error(r.error);
   return out;
 }
 // the experience editor saves on its own (debounced), without touching other unsaved fields on the page
@@ -607,6 +614,59 @@ async function ensureModel(prevModel) {
   if (st && st.reachable && st.originOk !== false && !st.hasModel) offerPull(state.settings.model, true);
 }
 
+/* ---------- several profiles (lib/profiles.js) ---------- */
+let switchedAway = false; // another tab or the popup switched profiles while this page still shows the old one
+let switchingHere = false;
+function renderProfileBar() {
+  const many = state.profileList.length > 1;
+  const sel = $('profPick'); sel.innerHTML = '';
+  state.profileList.forEach(p => sel.appendChild(new Option(p.name, p.id)));
+  sel.value = state.profileId;
+  $('profPickWrap').hidden = !many; $('profDelete').hidden = !many; $('profRename').hidden = !many;
+  $('profHelp').textContent = many
+    ? 'Fill uses this profile. Its resume, summary, education, experience, projects, skills and saved answers are its own. Contact details, links, work authorization, self-identification, salary, writing style, settings and the tracker are shared by all profiles.'
+    : 'Applying for different kinds of jobs? Add a profile with its own resume, experience, skills and saved answers. It starts as a copy of this one.';
+}
+// a switch replaces everything on the page: save first, and reload to show the other profile
+async function leaveProfile(step) {
+  if (dirtyFlag) {
+    if (!confirm('Save your changes to this profile first?')) { renderProfileBar(); return; }
+    if (!(await save())) { renderProfileBar(); return; }
+  }
+  if (state.expEd && state.expEd.flush) await state.expEd.flush();
+  await expSaving;
+  switchingHere = true;
+  const r = await step();
+  if (!r.ok) { switchingHere = false; renderProfileBar(); alert(r.error || 'That did not work.'); return; }
+  location.reload();
+}
+function initProfileBar() {
+  renderProfileBar();
+  const cur = () => state.profileList.find(p => p.id === state.profileId) || { name: '' };
+  $('profPick').onchange = () => { const id = $('profPick').value; leaveProfile(() => JAA.profiles.switchTo(id)); };
+  $('profNew').onclick = () => { const name = prompt('Name for the new profile (for example "Data engineer"):', ''); if (name !== null) leaveProfile(() => JAA.profiles.create(name)); };
+  $('profRename').onclick = async () => { const name = prompt('New name:', cur().name); if (name === null) return; const r = await JAA.profiles.rename(state.profileId, name); if (!r.ok) alert(r.error); };
+  $('profDelete').onclick = async () => {
+    if (!confirm(`Delete the profile "${cur().name}"? Its resume file, experience, skills and saved answers are removed, and the resume file can't be recovered. Your tracker and other profiles stay.`)) return;
+    dirtyFlag = false;
+    await msg({ type: 'backup:now', reason: 'before deleting a profile' });
+    const id = state.profileId;
+    leaveProfile(() => JAA.profiles.remove(id));
+  };
+}
+function profilesChanged(raw) {
+  const idx = JAA.profiles.index(raw);
+  state.profileList = idx.list;
+  if (switchingHere) return;
+  if (idx.active === state.profileId) { switchedAway = false; renderProfileBar(); return; }
+  switchedAway = true;
+  const a = document.activeElement;
+  const busy = dirtyFlag || (state.expEd && state.expEd.pending()) || (a && a.closest && a.closest('[data-exp]'));
+  if (!busy) { location.reload(); return; }
+  const mine = idx.list.find(p => p.id === state.profileId);
+  $('saved').textContent = mine ? `You switched profiles in another tab. Saving here still saves to "${mine.name}".` : 'This profile was deleted in another tab. Reload this page.';
+}
+
 async function save() {
   readProfile(); readSettings();
   // drop empty "+ Add" rows
@@ -615,19 +675,25 @@ async function save() {
   state.profile.projects = (state.profile.projects || []).filter(filled);
   JAA.syncEducation(state.profile);
   state.answerBank = state.answerBank.filter(r => (r.q || '').trim() || (r.a || '').trim());
-  // keep answers learned on a job tab while this page was open
-  const { answerBank: stored = [] } = await chrome.storage.local.get('answerBank');
-  const have = new Set(state.answerBank.map(r => JAA.normText(r.q)));
-  stored.filter(r => r && r.source === 'learned' && (r.updatedAt || r.createdAt) > pageOpenedAt && !have.has(JAA.normText(r.q))).forEach(r => state.answerBank.push(r));
   await expSaving;
-  const out = await writeProfile(state.profile);
+  let out;
+  try {
+    out = await writeProfile(state.profile, b => {
+      // keep answers learned on a job tab while this page was open
+      const have = new Set(state.answerBank.map(r => JAA.normText(r.q)));
+      b.answerBank.filter(r => r && r.source === 'learned' && (r.updatedAt || r.createdAt) > pageOpenedAt && !have.has(JAA.normText(r.q))).forEach(r => state.answerBank.push(r));
+      return { answerBank: state.answerBank };
+    });
+  } catch (e) { $('saved').textContent = 'Not saved: ' + (e && e.message || e); return false; }
   state.profile = clone(out); state.base = clone(out);
   const { settings: prevSettings = {} } = await chrome.storage.local.get('settings');
-  await chrome.storage.local.set({ answerBank: state.answerBank, settings: state.settings });
+  await chrome.storage.local.set({ settings: state.settings });
   ensureModel(prevSettings.model).catch(() => {}); // a newly chosen model starts downloading by itself
   dirtyFlag = false;
   $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString();
   renderBank();
+  if (switchedAway) location.reload(); // nothing left to lose here: show the profile that is in use
+  return true;
 }
 
 function download(name, text, type) {
@@ -646,9 +712,12 @@ async function importJson(file) {
   state.profile = JAA.migrateProfile(JAA.merge(JAA.EMPTY_PROFILE, profile));
   if (Array.isArray(data.answerBank)) state.answerBank = data.answerBank.map(r => Object.assign({}, r, { q: r.q || r.question || '', a: r.a || r.answer || '' }));
   if (data.settings) state.settings = JAA.merge(JAA.DEFAULT_SETTINGS, data.settings);
-  const toSet = { profile: state.profile, answerBank: state.answerBank, settings: state.settings };
-  if (data.resume && data.resume.dataUrl) { state.resume = data.resume; toSet.resume = data.resume; }
-  await chrome.storage.local.set(toSet);
+  const parts = { profile: state.profile, answerBank: state.answerBank };
+  if (data.resume && data.resume.dataUrl) { state.resume = data.resume; parts.resume = data.resume; }
+  const r = await JAA.profiles.update(state.profileId, () => parts);
+  if (!r.ok) { alert('Not imported: ' + r.error); return; }
+  state.base = clone(state.profile);
+  await chrome.storage.local.set({ settings: state.settings });
   renderProfile(); renderBank(); renderSettings(); renderResume(); renderRules();
   $('saved').textContent = 'Imported ' + file.name;
 }
@@ -674,7 +743,7 @@ async function renderBackups() {
   });
 }
 async function backupToFile() {
-  const all = await chrome.storage.local.get(['profile', 'answerBank', 'applications', 'settings', 'resume', 'chats', 'sessions']);
+  const all = await chrome.storage.local.get(['profile', 'answerBank', 'applications', 'settings', 'resume', 'chats', 'sessions', 'profiles', 'profilesParked']);
   const out = Object.assign({ kind: 'job-apply-assistant-backup', version: chrome.runtime.getManifest().version, exportedAt: new Date().toISOString() }, all);
   download(`job-apply-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, null, 2), 'application/json');
   $('backupOut').textContent = `Saved backup file (${(all.answerBank || []).length} answers, ${(all.applications || []).length} applications${all.resume ? ', resume' : ''}).`;
@@ -687,10 +756,11 @@ async function restoreFromFile(file) {
   if (!confirm(`Restore from ${file.name}? It replaces your profile, answer bank, settings and tracker. Your current data is snapshotted first.`)) return;
   await msg({ type: 'backup:now', reason: 'before restore from file' });
   const toSet = {};
-  ['profile', 'answerBank', 'applications', 'settings', 'resume', 'chats', 'sessions'].forEach(k => { if (data[k] !== undefined && data[k] !== null) toSet[k] = data[k]; });
-  if (toSet.profile) toSet.profile = JAA.merge(JAA.EMPTY_PROFILE, toSet.profile);
+  ['applications', 'settings', 'chats', 'sessions'].forEach(k => { if (data[k] !== undefined && data[k] !== null) toSet[k] = data[k]; });
+  if (data.profile) data.profile = JAA.merge(JAA.EMPTY_PROFILE, data.profile);
   if (toSet.settings) toSet.settings = JAA.merge(JAA.DEFAULT_SETTINGS, toSet.settings);
-  await chrome.storage.local.set(toSet);
+  const r = await JAA.profiles.restore(data, toSet);
+  if (!r.ok) { $('backupOut').textContent = r.error || 'Restore failed'; return; }
   dirtyFlag = false;
   $('backupOut').textContent = 'Restored ✓ Reloading…';
   setTimeout(() => location.reload(), 600);
@@ -752,7 +822,7 @@ async function renderSites() {
   setProfile(all.profile);
   { // one-time: store the migrated experience list (old single "Current job" fields are kept in legacyCurrent)
     const { profile: raw } = await chrome.storage.local.get('profile');
-    if (raw && (raw.expVersion || 0) < JAA.EXP_VERSION) { lastWritten = JSON.stringify(state.profile); await chrome.storage.local.set({ profile: state.profile }); }
+    if (raw && (raw.expVersion || 0) < JAA.EXP_VERSION) { lastWritten = JSON.stringify(state.profile); await JAA.profiles.update(state.profileId, () => ({ profile: state.profile })); }
   }
   await new Promise(r => chrome.runtime.sendMessage({ type: 'tracker:migrate' }, () => { void chrome.runtime.lastError; r(); }));
   state.applications = (await chrome.storage.local.get('applications')).applications || [];
@@ -776,11 +846,12 @@ async function renderSites() {
   // rating from Settings counts as answered, so the popup card won't ask again (the link itself opens normally)
   $('rateLink').addEventListener('click', () => { sendBg({ type: 'rating:act', action: 'rate' }); });
   initBackups();
+  initProfileBar();
   renderSites();
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.userSites) renderSites(); });
   initChecklist();
   // deep links: options.html#profile, or a request from the chat/popup gear button
-  const goto = section => { const el = document.getElementById(section); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500); const first = el.querySelector('input, textarea, select'); if (first && section === 'profile') first.focus({ preventScroll: true }); };
+  const goto = section => { const el = document.getElementById(section); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500); const first = (section === 'profile' ? $('profileForm') : el).querySelector('input, textarea, select'); if (first && section === 'profile') first.focus({ preventScroll: true }); };
   const takeGoto = async () => { const { optionsGoto } = await chrome.storage.local.get('optionsGoto'); if (optionsGoto && Date.now() - optionsGoto.at < 15000) { await chrome.storage.local.remove('optionsGoto'); goto(optionsGoto.section); } };
   if (location.hash.length > 1) setTimeout(() => goto(location.hash.slice(1)), 50); else takeGoto();
   chrome.storage.onChanged.addListener(ch => { if (ch.optionsGoto && ch.optionsGoto.newValue) takeGoto(); if (ch.backups) renderBackups(); });
@@ -790,7 +861,7 @@ async function renderSites() {
 
   $('bankAdd').onclick = () => { state.answerBank.push({ q: '', a: '', source: 'manual', createdAt: new Date().toISOString() }); renderBank(); dirty(); const t = document.querySelectorAll('#bankRows textarea'); if (t.length) t[t.length - 2].focus(); };
 
-  $('resumeRemove').onclick = async () => { if (!confirm('Remove your master resume from this browser? (Your profile and saved tailored resumes stay.)')) return; state.resume = null; await chrome.storage.local.remove(['resume', 'resumeMaster']); renderResume(); };
+  $('resumeRemove').onclick = async () => { if (!confirm('Remove your master resume from this browser? (Your profile and saved tailored resumes stay.)')) return; const r = await JAA.profiles.update(state.profileId, () => ({ resume: null, resumeMaster: null })); if (!r.ok) { alert(r.error); return; } state.resume = null; renderResume(); };
 
   $('test').onclick = async () => {
     readSettings();
@@ -814,7 +885,7 @@ async function renderSites() {
   $('import').onchange = e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ''; };
 
   $('csv').onclick = () => {
-    const cols = ['date', 'company', 'title', 'site', 'location', 'salary', 'stage', 'status', 'url', 'submittedAt', 'confirmedAt', 'errorAt', 'lastError', 'filled', 'ai', 'todo', 'firstFilled', 'bookmarked', 'notes', 'reminderAt', 'via'];
+    const cols = ['date', 'company', 'title', 'site', 'location', 'salary', 'stage', 'status', 'url', 'submittedAt', 'confirmedAt', 'errorAt', 'lastError', 'filled', 'ai', 'todo', 'firstFilled', 'bookmarked', 'notes', 'reminderAt', 'via', 'profileName'];
     const stageCols = JAA.STAGES.map(([k]) => 'stage_' + k);
     const rows = [cols.concat(stageCols).join(',')].concat(state.applications.map(a => cols.map(c => csvCell(c === 'stage' ? (JAA.STAGE_LABEL[a.stage] || a.stage || '') : a[c])).concat(JAA.STAGES.map(([k]) => csvCell(a.stageDates && a.stageDates[k] ? String(a.stageDates[k]).slice(0, 10) : ''))).join(',')));
     download(`job-applications-${new Date().toISOString().slice(0, 10)}.csv`, rows.join('\n'), 'text/csv');
@@ -824,6 +895,8 @@ async function renderSites() {
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.applications) { state.applications = ch.applications.newValue || []; renderApps(); renderLibrary(); }
     if (ch.tailored) renderLibrary();
+    if (ch.profiles) profilesChanged(ch.profiles.newValue);
+    if (switchedAway) return; // what changed belongs to another profile than the one on this page
     if (ch.answerBank && !dirtyFlag) { state.answerBank = ch.answerBank.newValue || []; renderBank(); }
     if (ch.profile && JSON.stringify(ch.profile.newValue) !== lastWritten) profileChangedElsewhere(ch.profile.newValue);
   });

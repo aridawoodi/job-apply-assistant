@@ -89,7 +89,7 @@ const PROFILE = {
   check(await pop.ev("document.getElementById('site').textContent") === 'careers.example-company.test' && /most application forms/.test(await pop.ev("document.getElementById('note').textContent")), 'popup names the site: ' + await pop.ev("document.getElementById('site').textContent"));
   check(await pop.waitFor("!document.getElementById('siteCard').hidden", 6000), 'popup offers "Use on careers.example-company.test automatically?" (page looks like an application)');
   check(await pop.ev('siteOffer.origin') === 'https://careers.example-company.test/*', 'it would ask for this one site only: ' + await pop.ev('siteOffer.origin'));
-  check(await pop.ev("getComputedStyle(document.getElementById('generic')).display") === 'none', 'no separate "generic fill" button: Fill just works');
+  check(await pop.ev("!document.getElementById('generic')"), 'no separate "generic fill" button: Fill just works');
   await pop.shot(path.join(SHOTS, 'popup-allow-card.png'));
   await pg.screenshot({ path: path.join(SHOTS, 'generic-before.png'), fullPage: true });
   let res = await fillFromPopup(pop);

@@ -13,6 +13,13 @@
     <div class="prof-layout">
       <div class="prof-main">
         <h2>Profile</h2>
+        <div id="profBar" class="prof-bar">
+          <label id="profPickWrap" hidden>Showing <select id="profPick" aria-label="Profile"></select></label>
+          <button id="profNew" type="button" class="secondary">+ New profile</button>
+          <button id="profRename" type="button" class="secondary">Rename</button>
+          <button id="profDelete" type="button" class="secondary" hidden>Delete</button>
+        </div>
+        <p id="profHelp" class="muted small"></p>
         <p class="priv-banner"><span aria-hidden="true">🔒</span> Your profile data is kept private and secure — stored only in this browser.</p>
         <nav class="prof-tabs" id="profTabs" role="tablist" aria-label="Profile sections">
           <button type="button" class="on" role="tab" aria-selected="true" data-ptab="personal">Personal</button>
@@ -163,6 +170,7 @@
   <a id="rateLink" href="https://chromewebstore.google.com/detail/ai-job-application-assist/ianfkblcpiejjcjammkdloflpjhodaen/reviews?utm_source=extension&amp;utm_medium=options_footer&amp;utm_campaign=in_extension" target="_blank" rel="noopener">★ Rate this extension</a> ·
   <a href="https://github.com/aridawoodi/job-apply-assistant/issues" target="_blank" rel="noopener">Send feedback</a></footer>
 <script src="../lib/defaults.js"></script>
+<script src="../lib/profiles.js"></script>
 <script src="../lib/pageutil.js"></script>
 <script src="../lib/resume.js"></script>
 <script src="../lib/extract.js"></script>

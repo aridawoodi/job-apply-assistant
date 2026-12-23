@@ -82,7 +82,7 @@
     }
     if (!picks.length) return 0;
     const res = await new Promise(resolve => {
-      try { chrome.runtime.sendMessage({ type: 'bank:learn', entries: picks, reason, force: !!force }, r => { void chrome.runtime.lastError; resolve(r); }); } catch (_) { resolve(null); }
+      try { chrome.runtime.sendMessage({ type: 'bank:learn', entries: picks, reason, force: !!force, profileId: (JAA.state && JAA.state.data && JAA.state.data.profileId) || '' }, r => { void chrome.runtime.lastError; resolve(r); }); } catch (_) { resolve(null); }
     });
     if (res && res.ok) {
       watched.forEach(w => { if (w.pendingValue) { w.lastSaved = w.pendingValue; w.pendingValue = null; } });

@@ -58,12 +58,51 @@
       h('button', { class: 'cp', type: 'button', text: 'Got it', onclick: async () => { const r = await chrome.storage.local.get('uiPrefs'); await chrome.storage.local.set({ uiPrefs: Object.assign({}, r.uiPrefs || {}, { privacySeen: true }) }); card.replaceWith(await privacyCard()); } }));
     return card;
   }
+  /* Which profile Fill uses. Shown only when you have more than one. */
+  let pickBox = null;
+  async function profilePicker(box) {
+    pickBox = box;
+    const { profileId, profileList = [] } = await JAA.loadAll();
+    box.innerHTML = '';
+    box.hidden = profileList.length < 2;
+    if (box.hidden) return;
+    const ps = JAA.match && JAA.match.profileScores ? await JAA.match.profileScores().catch(() => null) : null;
+    const alt = ps ? JAA.match.better(ps) : null;
+    box.innerHTML = ''; // two redraws can overlap while the scores are read
+    const sel = h('select', { class: 'sel', 'data-act': 'profile-pick', 'aria-label': 'Profile used by Fill' }, profileList.map(p => h('option', { value: p.id, text: p.name + (ps && ps.scores[p.id] != null ? ` · ${ps.scores[p.id]}% match` : '') })));
+    sel.value = profileId;
+    sel.addEventListener('change', async () => {
+      const back = () => { sel.value = profileId; };
+      if (JAA.isRunning && JAA.isRunning()) { back(); JAA.ui.toast('Wait until this fill is done, then switch.', 'info', 'AI Job Application Assistant'); return; }
+      sel.disabled = true;
+      const r = await send({ type: 'profiles:switch', id: sel.value });
+      sel.disabled = false;
+      if (!r.ok) { back(); JAA.ui.toast(r.error || 'Could not switch profiles', 'err', 'AI Job Application Assistant'); return; }
+      const name = (profileList.find(p => p.id === sel.value) || {}).name || '';
+      JAA.ui.toast(`Now using "${name}".` + (JAA.state ? ' Press "Fill again" to replace the answers from the other profile. What you typed yourself stays.' : ''), 'ok', 'AI Job Application Assistant');
+    });
+    box.appendChild(h('label', { class: 'muted', style: 'display:flex;gap:8px;align-items:center' }, 'Profile', sel));
+    if (alt) box.appendChild(h('div', { class: 'muted', style: 'margin-top:4px', 'data-act': 'profile-hint', text: `“${alt.name}” fits this job better: ${alt.score}% match, now ${alt.now}%.` }));
+    // this page was filled from another profile
+    const used = JAA.state && JAA.state.data && JAA.state.data.profileId;
+    if (used && used !== profileId) box.appendChild(h('button', { class: 'btns', type: 'button', style: 'margin-top:6px', 'data-act': 'fill-again', text: `⚡ Fill again with “${(profileList.find(p => p.id === profileId) || {}).name || ''}”`,
+      onclick: async e => { e.target.disabled = true; await JAA.run({ source: 'chat' }); profilePicker(box).catch(() => {}); } }));
+  }
+  // switched, renamed or added somewhere else (popup, Options, another tab)
+  try {
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === 'local' && ch.profiles && pickBox) profilePicker(pickBox).catch(() => {});
+    });
+  } catch (_) { /* extension was reloaded */ }
   async function fillTop() {
     const slot = JAA.ui.topSlot();
     if (slot.dataset.done) return;
     slot.dataset.done = '1';
     const m = meta();
     if (supported() || adapter().name === 'Practice') slot.appendChild(jobCard(m));
+    const pick = h('div', { 'data-card': 'profile-pick' });
+    slot.appendChild(pick);
+    await profilePicker(pick);
     slot.appendChild(await privacyCard());
   }
 
@@ -94,8 +133,9 @@
     draw(false, false);
     // tailoring
     const ts = sec('Tailored resume');
-    const { tailored = [] } = await chrome.storage.local.get('tailored');
-    const mine = tailored.filter(t => t.jobKey === JAA.jobKey(location.href)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const { tailored = [], coverLetters = [], profiles } = await chrome.storage.local.get(['tailored', 'coverLetters', 'profiles']);
+    const activeId = profiles && profiles.active;
+    const mine = JAA.madeFor(tailored, JAA.jobKey(location.href), activeId);
     ts.appendChild(h('div', { class: 'muted', text: mine ? `Made ${new Date(mine.createdAt).toLocaleDateString()}: ${mine.changes || 0} change(s). ${(mine.files || []).map(f => f.name).join(' · ')}` : 'A version of your resume for this job: I only reword and reorder what\'s already in it, and you approve each change.' }));
     ts.appendChild(h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { class: 'btnp', type: 'button', 'data-act': 'tailor', text: mine ? '✨ Tailor again' : '✨ Tailor my resume for this job', onclick: () => JAA.chat && JAA.chat.tailorResume() })));
@@ -104,8 +144,7 @@
     // cover letter
     const cs = sec('Cover letter');
     const cf = coverFields();
-    const { coverLetters = [] } = await chrome.storage.local.get('coverLetters');
-    const letter = coverLetters.filter(t => t.jobKey === JAA.jobKey(location.href)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const letter = JAA.madeFor(coverLetters, JAA.jobKey(location.href), activeId);
     const status = !cf.length ? 'No cover letter field on this page.' : cf.map(f => `${f.kind === 'file' ? 'Upload field' : 'Text box'}${f.required ? ' (required)' : ' (optional)'}: ${JAA.core.hasValue(f) ? 'filled ✓' : 'empty'}`).join(' · ');
     cs.appendChild(h('div', { class: 'muted', 'data-cover-status': cf.length ? (cf[0].kind === 'file' ? 'file' : 'text') : 'none', text: status }));
     if (letter) cs.appendChild(h('div', { class: 'muted', style: 'margin-top:4px', text: `Your letter for this job: ${trunc(letter.text, 90)}` }));

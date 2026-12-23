@@ -4,6 +4,7 @@ Setup: `npm i playwright && npx playwright install chromium`, then run from the 
 - `node test-live.js`: the same against live Greenhouse/Lever/Ashby postings (fills only, never submits).
 - `node mock-ollama.js` (env `ALLOW_EXT=0|1`), then `node e2e.js [url]`: loads the real unpacked extension in Chromium, imports the profile through Options, fills a live page, checks the tracker + CSV.
 - `e2e-embed.js` (embedded Greenhouse iframe) and `e2e-msg.js` (popup messaging + generic injection) expect `python3 -m http.server 8765` in `mocks/`.
+  Both also open real Lever/Greenhouse job pages and fill sample data there (they never submit).
 Paths inside assume `/workspace/job-apply-extension`; edit `EXT` if needed.
 - `node e2e-submit.js`: submission tracking with the loaded extension. All Greenhouse/Lever/Ashby traffic is intercepted by Playwright routes and served from `submit-mocks/` (submit -> confirmation, submit -> server 422 -> fix -> resubmit, native POST -> /thanks and /confirmation, browser-blocked required fields, v0.1 tracker migration, badge, toast, CSV). Nothing reaches the real sites.
 
@@ -177,3 +178,10 @@ Run from `dev-tests/` with `NODE_PATH` pointing at a folder where Playwright is 
   strings; the invented claim is highlighted and the long answer shows its resume line; a row click and
   ArrowDown + Enter focus the field; Mark as fine moves an answer to Filled (solid outline); Rewrite with
   instruction redrafts with the instruction; typing in the empty field updates the polite live summary.
+
+## Several profiles (issue #12)
+- `node unit-profiles.js`: migration to "Default" (nothing moved), create/switch/rename/delete, writes from an old tab,
+  switches and writes at the same moment, backups from before and after profiles, tailored files per profile.
+- `node e2e-profiles.js`: the loaded extension in an installed Chrome with a throwaway browser profile. Needs no npm
+  packages (it drives Chrome over a pipe). Covers the pickers in Options, the popup and the page, Fill using the
+  chosen resume and answers, the tracker, late answers, an old Options tab with unsaved edits, and delete.

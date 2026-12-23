@@ -6,7 +6,7 @@
   const $ = s => document.querySelector(s);
   $('#ver').textContent = 'v' + chrome.runtime.getManifest().version;
   const jobId = new URLSearchParams(location.search).get('job');
-  let job = {}, profile = {}, settings = {}, resumeText = '', entry = null, lastCheck = null, demo = false;
+  let job = {}, profile = {}, profileId = '', settings = {}, resumeText = '', entry = null, lastCheck = null, demo = false;
 
   function allowedExtra() {
     const p = profile;
@@ -20,7 +20,7 @@
     const st = await chrome.storage.local.get(['tailorJobs', 'resume', 'resumeMaster']);
     job = (st.tailorJobs || {})[jobId] || {};
     demo = !!job.demo;
-    const all = await JAA.loadAll(); settings = all.settings; profile = all.profile;
+    const all = await JAA.loadAll(); settings = all.settings; profile = all.profile; profileId = all.profileId;
     if (demo && job.demoProfile) profile = job.demoProfile;
     $('#jobTitle').textContent = job.title ? job.title + (job.company ? ' · ' + job.company : '') : 'Cover letter';
     $('#jobMeta').textContent = !job.url ? 'Paste the job description below.' : /^chrome-extension:/.test(job.url) ? 'Practice application (fake job)' : new URL(job.url).hostname + (job.site ? ' · ' + job.site : '');
@@ -42,7 +42,7 @@
     const fmt = settings.preferredResumeFormat; if (fmt === 'docx' || fmt === 'pdf') $('#format').value = fmt;
     $('#fillText').disabled = !(f && f.kind !== 'file') || !job.tabId;
     const { coverLetters = [] } = await chrome.storage.local.get('coverLetters');
-    const prev = coverLetters.filter(c => c.jobKey && c.jobKey === job.key).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const prev = job.key ? JAA.madeFor(coverLetters, job.key, profileId) : null;
     if (prev && !demo) { entry = prev; showDraft(prev.text); $('#status').textContent = 'Your saved letter for this job is below.'; showUse(); }
   }
   function name() { return [profile.firstName, profile.lastName].filter(Boolean).join(' '); }
@@ -117,7 +117,7 @@
   $('#approve').addEventListener('click', async () => {
     const c = renderChecks();
     if (!c.ok) { setAiTab('editor'); return; }
-    entry = { id: 'c' + Date.now().toString(36), jobKey: job.key || '', company: job.company || '', title: job.title || '', url: job.url || '', createdAt: Date.now(), text: $('#letter').value.trim(), words: c.words, warnings: c.warnings, files: [] };
+    entry = { id: 'c' + Date.now().toString(36), profileId, jobKey: job.key || '', company: job.company || '', title: job.title || '', url: job.url || '', createdAt: Date.now(), text: $('#letter').value.trim(), words: c.words, warnings: c.warnings, files: [] };
     if (!demo) await send({ type: 'cover:save', entry });
     showUse();
     $('#useCard').scrollIntoView({ behavior: 'smooth' });

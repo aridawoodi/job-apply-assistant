@@ -7,7 +7,7 @@
   $('#ver').textContent = 'v' + chrome.runtime.getManifest().version;
   const params = new URLSearchParams(location.search);
   const jobId = params.get('job');
-  let job = {}, master = null, resume = null, settings = null, profile = null, changes = [], lastEntry = null;
+  let job = {}, master = null, resume = null, settings = null, profile = null, profileId = '', changes = [], lastEntry = null;
 
   function setStep(n) {
     document.querySelectorAll('.stepper .st').forEach(el => {
@@ -74,7 +74,7 @@
     setStep(1);
     const st = await chrome.storage.local.get(['tailorJobs', 'resume', 'resumeMaster']);
     job = (st.tailorJobs || {})[jobId] || {};
-    const all = await JAA.loadAll(); settings = all.settings; profile = all.profile;
+    const all = await JAA.loadAll(); settings = all.settings; profile = all.profile; profileId = all.profileId;
     $('#jobTitle').textContent = job.title ? job.title + (job.company ? ' · ' + job.company : '') : 'Tailor my resume';
     $('#jobMeta').textContent = !job.url ? 'Paste the job description below.' : /^chrome-extension:/.test(job.url) ? 'Practice application (fake job)' : new URL(job.url).hostname + (job.site ? ' · ' + job.site : '');
     $('#jd').value = job.description || '';
@@ -94,7 +94,7 @@
       try {
         const p = await JAA.resume.parseFile({ name: resume.name, type: resume.type, data: await dataUrlToAb(resume.dataUrl) });
         master = { kind: p.kind, name: resume.name, blocks: p.blocks, pages: p.pages || 0, pageWidth: p.pageWidth || 0, pageHeight: p.pageHeight || 0, bodySize: p.bodySize || 0, at: Date.now() };
-        await chrome.storage.local.set({ resumeMaster: master });
+        await JAA.profiles.update(profileId, b => (b.resume && b.resume.name === resume.name ? { resumeMaster: master } : null));
       } catch (e) { $('#masterInfo').textContent = 'Could not read your resume: ' + e.message; $('#suggest').disabled = true; $('#goAlign').disabled = true; return; }
     }
     const editable = master.blocks.filter(JAA.tailor.EDITABLE).length;
@@ -197,7 +197,7 @@
     if (fmt !== 'docx') files.push({ name: base + '.pdf', mime: 'application/pdf', size: pdf.arrayBuffer.byteLength, dataUrl: await abToDataUrl(pdf.arrayBuffer, 'application/pdf'), pages: pdf.pages });
     const rules = (settings.tailoringRules || []).concat($('#extraRule').value.trim() ? [$('#extraRule').value.trim()] : []);
     const checks = JAA.tailor.checkOutput(tailored, rules, pages);
-    const entry = { id: 'r' + Date.now().toString(36), jobKey: job.key || '', company: job.company || '', title: job.title || '', url: job.url || '', createdAt: Date.now(), masterName: resume.name, masterKind: master.kind, changes: changes.filter(c => c.accepted).length, files, checks, pages };
+    const entry = { id: 'r' + Date.now().toString(36), profileId, jobKey: job.key || '', company: job.company || '', title: job.title || '', url: job.url || '', createdAt: Date.now(), masterName: resume.name, masterKind: master.kind, changes: changes.filter(c => c.accepted).length, files, checks, pages };
     await send({ type: 'tailor:save', entry });
     lastEntry = entry;
     // result
