@@ -87,17 +87,18 @@ function appendContactPills(pane) {
   pane.appendChild(row);
 }
 
+// missing: [label, profile tab ('' = the Resume section), note]; a missing resume comes first, importing it fills the rest
 function profileCompletion() {
   const p = state.profile || {};
   const missing = [];
-  if (!(p.firstName && p.lastName)) missing.push('Add your name');
-  if (!p.email) missing.push('Add your email');
-  if (!p.phone) missing.push('Add your phone');
-  if (!JAA.educationListOf(p).some(e => e.school)) missing.push('Add education');
-  if (!(p.workHistory || []).some(j => j.company || j.title)) missing.push('Add work experience');
-  if (!(p.skills || []).length) missing.push('Add skills');
-  if (!state.resume) missing.push('Upload a resume');
-  else if (JAA.resumeEmpty(state.resume)) missing.push('Re-import your resume (the saved copy is empty)');
+  if (!(p.firstName && p.lastName)) missing.push(['Add your name', 'personal']);
+  if (!p.email) missing.push(['Add your email', 'personal']);
+  if (!p.phone) missing.push(['Add your phone', 'personal']);
+  if (!JAA.educationListOf(p).some(e => e.school)) missing.push(['Add education', 'education']);
+  if (!(p.workHistory || []).some(j => j.company || j.title)) missing.push(['Add work experience', 'work']);
+  if (!(p.skills || []).length) missing.push(['Add skills', 'skills']);
+  if (!state.resume) missing.unshift(['Upload a resume']);
+  else if (JAA.resumeEmpty(state.resume)) missing.unshift(['Re-import your resume', '', 'the saved copy is empty']);
   return { ok: !missing.length, missing };
 }
 
@@ -113,12 +114,20 @@ function renderProfileSide() {
     : '<h3>Finish your profile</h3><p>A few details still help autofill work better.</p>';
   if (!c.ok) {
     const ul = document.createElement('ul');
-    c.missing.forEach(m => { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); });
+    c.missing.forEach(([label, , note]) => { const li = document.createElement('li'); li.textContent = label + (note ? ` (${note})` : ''); ul.appendChild(li); });
     card.appendChild(ul);
   }
-  const go = document.createElement('a');
-  go.className = 'primary'; go.href = '#resume'; go.textContent = c.ok ? 'Manage resume' : 'Add resume';
-  go.style.display = 'block'; go.style.textDecoration = 'none';
+  // the button does the first thing on the list
+  const [label, tab] = c.ok ? ['Manage resume'] : c.missing[0];
+  const go = document.createElement('button');
+  go.type = 'button'; go.className = 'primary'; go.textContent = label;
+  go.addEventListener('click', () => {
+    if (!tab) { location.hash = '#resume'; $('resume').scrollIntoView(); return; }
+    readProfile(); setProfileTab(tab); renderProfileSide();
+    $('profTabs').scrollIntoView({ block: 'center' });
+    const f = document.querySelector(`#ptab-${tab} input, #ptab-${tab} textarea, #ptab-${tab} button`);
+    if (f) f.focus({ preventScroll: true });
+  });
   card.appendChild(go);
   side.appendChild(card);
   const links = [
@@ -128,7 +137,7 @@ function renderProfileSide() {
   ];
   links.forEach(([href, ic, label]) => {
     const a = document.createElement('a'); a.className = 'qlink'; a.href = href;
-    a.innerHTML = `<span>${ic}</span><span>${label}</span><span class="chev">›</span>`;
+    a.innerHTML = `<span aria-hidden="true">${ic}</span><span class="ql">${label}</span><span class="chev">›</span>`;
     side.appendChild(a);
   });
 }

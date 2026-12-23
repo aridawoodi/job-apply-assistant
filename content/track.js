@@ -168,20 +168,20 @@
     host.id = 'jaa-tracked-host';
     const root = host.attachShadow({ mode: 'open' });
     const css = document.createElement('style');
-    css.textContent = `:host{all:initial}
+    css.textContent = `:host{all:initial;--jaa-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
       .bd{position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:2147483646;display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a}
       .m{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(15,23,42,.28);width:min(400px,92vw);overflow:hidden}
       .accent{height:3px;background:linear-gradient(90deg,#4f46e5,#7c3aed)}
       .body{padding:20px 22px 18px}
-      .ic{width:52px;height:52px;border-radius:50%;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center;font:800 24px/1 inherit;margin:4px auto 12px}
+      .ic{width:52px;height:52px;border-radius:50%;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center;font:800 24px/1 var(--jaa-font);margin:4px auto 12px}
       h2{margin:0 0 6px;font-size:20px;text-align:center;color:#0f172a}
       .luck{color:#475569;font-size:13px;text-align:center;margin:0 0 14px}
       .job{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;font-size:12.5px;color:#334155;margin-bottom:12px;text-align:center}
       label{display:block;font-size:12px;font-weight:600;color:#334155;margin:8px 0 4px}
-      textarea,input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:8px;font:13px/1.4 inherit}
+      textarea,input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:8px;font:13px/1.4 var(--jaa-font)}
       textarea{min-height:64px;resize:vertical}
       .row{display:flex;gap:8px;justify-content:stretch;margin-top:14px}
-      button{border-radius:10px;padding:11px 14px;font:700 13px/1 inherit;cursor:pointer;flex:1}
+      button{border-radius:10px;padding:11px 14px;font:700 13px/1 var(--jaa-font);cursor:pointer;flex:1}
       .p{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border:0;box-shadow:0 2px 8px rgba(79,70,229,.25)}
       .s{background:#fff;color:#0f172a;border:1px solid #cbd5e1}
       .s:hover{border-color:#4f46e5;color:#3730a3}

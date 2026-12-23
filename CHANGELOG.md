@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.1 (2026-12-23): Clearer screens
+- **Fixed:** the "New in" card in the popup listed features from an older version. It now describes this one, and
+  the release checks fail if it is left behind again.
+- **Fixed:** with local AI turned off, Fill showed a red error. It now says calmly that open questions are left for
+  you, and no longer offers "Retry AI". Real AI problems are still shown as errors.
+- **Fixed:** the last setup page said "You're ready" with nothing imported, and marked skipped steps as done. It now
+  says what is missing, links to it, and shows the AI helper as optional (including Chrome's built-in AI).
+- **Fixed in Options:** the button beside your profile opens what is actually missing instead of always saying "Add
+  resume"; an empty button and a stray Cancel no longer show under "Test connection"; the side links and the
+  "Fields to fill" checkboxes line up.
+- **Fixed:** the word "null" in the panel's Report tab, and button and label text that ignored its intended size and
+  weight throughout the extension.
+- No permission changes. Nothing is counted or sent anywhere.
+
 ## 0.7.0 (2026-12-23): Several profiles
 - **New (issue #12):** keep several named profiles, for example "Backend" and "Data engineer". Each has its own
   resume, summary, work history, education, projects, skills, certifications, languages and saved answers.

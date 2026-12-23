@@ -312,13 +312,14 @@
     const dg = await diagnostics();
     list.innerHTML = '';
     const li = (ok, text, fix) => h('li', {}, (ok ? '✅ ' : '⚠️ ') + text, fix ? h('div', { class: 'muted', style: 'margin-left:22px', text: fix }) : null);
-    list.append(
+    list.append(...[
       li(dg.supported, dg.supported ? `Supported site: ${dg.site}` : `This site (${dg.host}) isn't supported yet`, dg.supported ? '' : 'You can still copy your details from the Profile tab, or request support below.'),
       li(dg.fields > 0, `${dg.fields} form field${dg.fields === 1 ? '' : 's'} found on this page`, dg.fields ? '' : 'Open the application form first (the "Apply" button), then check again.'),
       li(dg.ollama.reachable, dg.ollama.reachable ? 'Local AI (Ollama) is running' : 'Local AI (Ollama) isn\'t reachable', dg.ollama.reachable ? '' : 'Start the Ollama app, or run Setup again.'),
       dg.ollama.reachable ? li(dg.ollama.originOk !== false, dg.ollama.originOk === false ? 'Ollama refuses the extension (403)' : 'The extension may talk to Ollama', dg.ollama.originOk === false ? 'Setup → "Try the automatic fix".' : '') : null,
       li(dg.ollama.hasModel, dg.ollama.hasModel ? `Model ${dg.ollama.model} is downloaded` : `Model ${dg.ollama.model || ''} isn't downloaded`, dg.ollama.hasModel ? '' : 'Setup → AI model → Download.'),
-      li(dg.profile.complete, dg.profile.complete ? 'Profile complete' : 'Profile is missing: ' + (dg.profile.missing || []).join(', '), dg.profile.complete ? '' : 'Options → Profile.'));
+      li(dg.profile.complete, dg.profile.complete ? 'Profile complete' : 'Profile is missing: ' + (dg.profile.missing || []).join(', '), dg.profile.complete ? '' : 'Options → Profile.')
+    ].filter(Boolean));
     const fs = sec('Tell us what happened');
     const cat = h('select', { class: 'sel', 'data-act': 'category' }, CATS.map(c => h('option', { text: c })));
     cat.value = preset ? 'Not supported site' : (dg.supported ? 'Filled incorrectly' : 'Not supported site');

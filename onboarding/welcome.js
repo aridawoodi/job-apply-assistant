@@ -12,9 +12,31 @@
   let cur = 0, sys = { ramGB: 0, recommended: 'qwen2.5:3b', models: {} }, status = null;
   $('#ver').textContent = 'v' + chrome.runtime.getManifest().version;
 
+  // what the user really has, for the step labels and the last page (an engine they turned off doesn't count)
+  async function aiState() {
+    const [{ settings }, c, o] = await Promise.all([JAA.loadAll(), send({ type: 'chromeai:check' }), send({ type: 'ollama:status' })]);
+    const engine = settings.aiEngine || 'auto';
+    const ollama = engine !== 'chrome' && !!(o && o.reachable && o.originOk !== false);
+    return { chrome: engine !== 'ollama' && !!(c && c.status === 'available'), ollama, model: ollama && !!o.hasModel };
+  }
+  async function stepDone(id) {
+    if (id === 'welcome' || id === 'questions') {
+      const { profile, resume } = await JAA.loadAll();
+      if (id === 'welcome') return !!(resume || profile.firstName);
+      const val = (o, k) => k.split('.').reduce((a, p) => (a ? a[p] : undefined), o) || '';
+      return QUESTIONS.some(q => q.k && !q.onlyIfEmpty && val(profile, q.k) !== val(JAA.EMPTY_PROFILE, q.k));
+    }
+    const ai = await aiState();
+    return ai.chrome || (id === 'model' ? ai.model : ai.ollama);
+  }
   function renderSteps() {
     $('#steps').innerHTML = '';
-    STEPS.forEach(([id, label], i) => $('#steps').appendChild(h('span', { class: i === cur ? 'on' : i < cur ? 'done' : '' }, (i < cur ? '✓ ' : '') + label)));
+    STEPS.forEach(([id, label], i) => {
+      const el = h('span', { class: i === cur ? 'on' : '' }, label);
+      $('#steps').appendChild(el);
+      // a step the user walked past is ticked only when it was done
+      if (i < cur) stepDone(id).then(ok => { el.className = ok ? 'done' : 'skip'; el.textContent = ok ? '✓ ' + label : label + ' · skipped'; });
+    });
     document.querySelectorAll('.step').forEach(s => s.classList.toggle('on', s.dataset.step === STEPS[cur][0]));
     chrome.storage.local.set({ onboarding: { step: STEPS[cur][0], done: cur === STEPS.length - 1, at: Date.now() } });
     if (location.hash.slice(1) !== STEPS[cur][0]) history.replaceState(null, '', '#' + STEPS[cur][0]);
@@ -245,14 +267,22 @@
 
   /* ---------- step: ready ---------- */
   async function renderReady() {
-    const { profile, settings, resume } = await JAA.loadAll();
-    const st = await send({ type: 'ollama:status' });
-    const line = (ok, t) => h('div', { class: 'status', style: 'margin:6px 0' }, h('span', { class: 'dot ' + (ok ? 'ok' : 'bad') }), h('span', {}, t));
+    const [{ profile, settings, resume }, ai] = await Promise.all([JAA.loadAll(), aiState()]);
+    // canFill: Fill has something to type. The AI helper is optional, so it never decides the heading.
+    const canFill = !!(resume || profile.firstName);
+    $('#readyTitle').textContent = canFill ? "You're ready 🎉" : 'Almost there';
+    $('#readyLede').hidden = canFill;
+    $('#readyLede').textContent = canFill ? '' : 'Import your resume first, so the assistant has something to fill in.';
+    // dot: 'ok' = done, 'todo' = needed, '' = optional and not set up
+    const line = (dot, t, label, step) => h('div', { class: 'status', style: 'margin:6px 0' }, h('span', { class: 'dot ' + dot }), h('span', {}, t),
+      label ? h('button', { class: 'link', type: 'button', onclick: () => go2(step) }, label) : null);
     const s = $('#summary'); s.innerHTML = '';
-    s.append(line(st && st.reachable && st.originOk !== false, st && st.reachable ? 'Ollama is running and connected' : 'Ollama is not running: open the Ollama app'),
-      line(st && st.hasModel, `AI model: ${settings.model}${st && st.hasModel ? '' : ' (not downloaded yet: go back to step 2)'}`),
-      line(!!resume, resume ? `Master resume: ${resume.name}` : 'No resume yet (you can add one in Settings → Resume)'),
-      line(!!profile.firstName, profile.firstName ? `Profile: ${profile.firstName} ${profile.lastName || ''}${profile.email ? ' · ' + profile.email : ''}` : 'Profile is empty (Settings → Profile)'));
+    s.append(resume ? line('ok', `Master resume: ${resume.name}`) : line('todo', 'No resume yet', 'Import it', 'welcome'),
+      profile.firstName ? line('ok', `Profile: ${profile.firstName} ${profile.lastName || ''}${profile.email ? ' · ' + profile.email : ''}`) : line('todo', resume ? 'Your name is missing (Settings → Profile)' : 'Your profile is empty (importing a resume fills it)'));
+    if (!settings.useLLM) s.append(line('', 'AI helper: off (optional). Forms still fill from your profile.'));
+    else if (ai.chrome) s.append(line('ok', "AI helper: Chrome's built-in AI"));
+    else if (ai.ollama) s.append(line('ok', 'Ollama is running and connected'), ai.model ? line('ok', `AI model: ${settings.model}`) : line('', `AI model: ${settings.model} isn't downloaded yet (optional)`, 'Download it', 'model'));
+    else s.append(line('', 'AI helper: not set up (optional). Forms still fill from your profile.', 'Set it up', 'ollama'));
     chrome.storage.local.set({ onboarding: { step: 'ready', done: true, at: Date.now() } });
     refreshChecklist();
   }

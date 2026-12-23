@@ -45,6 +45,8 @@ JSON.stringify(m.optional_host_permissions || []) === JSON.stringify(['https://*
 JSON.stringify(m.permissions) === JSON.stringify(['storage', 'unlimitedStorage', 'activeTab', 'scripting', 'declarativeNetRequestWithHostAccess', 'system.memory']) ? ok('API permissions unchanged') : fail('API permissions changed: ' + JSON.stringify(m.permissions));
 const defaults = fs.readFileSync(path.join(ROOT, 'lib/defaults.js'), 'utf8');
 defaults.includes(`VERSION: '${m.version}'`) ? ok('version ' + m.version + ' matches lib/defaults.js') : fail('lib/defaults.js VERSION differs from manifest ' + m.version);
+{ const wn = (fs.readFileSync(path.join(ROOT, m.action.default_popup), 'utf8').match(/id="whatsnew"[^>]*data-version="([^"]*)"/) || [])[1];
+  wn === m.version ? ok('"New in" card in the popup is written for ' + m.version) : fail(`popup "New in" card is for ${wn || 'no version'}: rewrite its list for ${m.version}, then set data-version`); }
 { const cf = (defaults.match(/CONTENT_FILES = (\[[^\]]*\])/) || [])[1]; const main = m.content_scripts.find(c => c.js.includes('content/main.js'));
   cf && main && JSON.stringify(JSON.parse(cf.replace(/'/g, '"'))) === JSON.stringify(main.js) ? ok('in-page bundle: manifest = JAA.CONTENT_FILES (popup + allowed sites)') : fail('manifest content_scripts js differs from JAA.CONTENT_FILES'); }
 const bgImports = (fs.readFileSync(path.join(ROOT, m.background.service_worker), 'utf8').match(/importScripts\(([^)]*)\)/g) || []).join(',').match(/'[^']+'/g) || [];
@@ -60,6 +62,15 @@ for (const f of shipped.filter(f => f.endsWith('.html'))) {
   if (/\son(click|load|change|submit|input)=/i.test(html)) fail(f + ': inline event handler (blocked by the MV3 CSP)');
 }
 ok('HTML pages checked (no remote scripts/styles, no inline scripts)');
+
+console.log('styles');
+// "font: 700 12px/1.3 inherit" is invalid CSS: the browser drops the whole declaration without a warning
+let badFonts = 0;
+for (const f of ours.filter(f => /\.(js|html|css)$/.test(f))) {
+  const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+  for (const x of src.matchAll(/\bfont:\s*[^;}"'`\n]*\S\s+inherit\b/g)) { badFonts++; fail(`${f}:${src.slice(0, x.index).split('\n').length}: "${x[0]}" is ignored by browsers; end it with var(--font) or var(--jaa-font)`); }
+}
+if (!badFonts) ok('no font shorthand ends in "inherit"');
 
 console.log('no remote code');
 const ALLOWED_HOSTS = /^(127\.0\.0\.1|localhost|ollama\.com|schemas\.openxmlformats\.org|schemas\.microsoft\.com|www\.w3\.org|purl\.org|github\.com|chromewebstore\.google\.com|www\.linkedin\.com|linkedin\.com|jobs\.lever\.co|jobs\.ashbyhq\.com|[a-z.-]*greenhouse\.io|[a-z.-]*myworkday(jobs|site)?\.com|example\.(com|org|test))$/;

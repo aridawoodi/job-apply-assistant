@@ -128,7 +128,7 @@
   }
 
   const CSS = `
-    :host{all:initial}
+    :host{all:initial;--jaa-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
     .card{position:fixed;top:76px;right:20px;z-index:2147483645;width:360px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:0;overflow:hidden;font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a}
     .hd{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;color:#4338ca;padding:10px 14px 0}
     .x{margin-left:auto;border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#64748b}
@@ -139,17 +139,17 @@
     .side{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:10px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
     .side.strong{background:#14532d}.side.decent{background:#1e3a5f}.side.low{background:#7f1d1d}
     .side-ring .ring{width:56px;height:56px}.side-ring .ring b{width:42px;height:42px;font-size:13px;color:#0f172a}
-    .side-lbl{font:800 9px/1.2 inherit;letter-spacing:.04em;margin-top:2px}
+    .side-lbl{font:800 9px/1.2 var(--jaa-font);letter-spacing:.04em;margin-top:2px}
     .insights{list-style:none;margin:6px 0 0;padding:0;width:100%;text-align:left}
     .insights li{display:flex;gap:4px;font-size:9.5px;line-height:1.25;margin:3px 0;color:#cbd5e1}
     .insights li.ok{color:#bbf7d0}.insights li.miss{color:#fecaca}
     .insights .mark{flex:none;font-weight:800}
     .ring{--p:0;width:64px;height:64px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:conic-gradient(var(--c,#6366f1) calc(var(--p)*1%),#e2e8f0 0)}
-    .ring b{width:50px;height:50px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font:800 16px/1 inherit;color:#1e1b4b}
+    .ring b{width:50px;height:50px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font:800 16px/1 var(--jaa-font);color:#1e1b4b}
     .kw{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.kw span{border-radius:99px;padding:2px 8px;font-size:11px;background:#dcfce7;color:#166534}.kw span.miss{background:#fee2e2;color:#991b1b}
     .row{display:flex;gap:6px;margin:8px 14px 0;padding-bottom:2px}
-    button.p{flex:1;border:0;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font:700 12.5px/1 inherit;padding:9px 10px;cursor:pointer}
-    button.s{border:1px solid #e2e8f0;border-radius:9px;background:#fff;color:#334155;font:600 12.5px/1 inherit;padding:9px 10px;cursor:pointer}
+    button.p{flex:1;border:0;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font:700 12.5px/1 var(--jaa-font);padding:9px 10px;cursor:pointer}
+    button.s{border:1px solid #e2e8f0;border-radius:9px;background:#fff;color:#334155;font:600 12.5px/1 var(--jaa-font);padding:9px 10px;cursor:pointer}
     .ft{display:flex;justify-content:space-between;margin:8px 14px 12px;font-size:11px;color:#94a3b8}
     .ft a{color:#64748b;cursor:pointer;text-decoration:underline}`;
   let host = null;
