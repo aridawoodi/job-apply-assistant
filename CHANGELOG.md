@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: Several profiles
+## 0.7.0 (2026-12-23): Several profiles
 - **New (issue #12):** keep several named profiles, for example "Backend" and "Data engineer". Each has its own
   resume, summary, work history, education, projects, skills, certifications, languages and saved answers.
   Contact details, links, work authorization, self-identification, salary, writing style, settings and the
