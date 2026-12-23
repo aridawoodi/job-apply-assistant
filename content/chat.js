@@ -156,6 +156,7 @@
       (s.unstuck || []).length ? h('span', { class: 'pill bad', text: `${s.unstuck.length} didn't stick` }) : null));
     if (s.progress) c.appendChild(h('div', { class: 'prog' }, h('span', { class: 'dot' }), '⏳ ' + s.progress));
     if (s.llmError) c.appendChild(h('div', { class: 'err', text: friendlyAiError(s.llmError) }));
+    if (s.aiOff) c.appendChild(h('div', { class: 'why', 'data-act': 'ai-off', text: s.aiOff }));
     if (!running) c.appendChild(JAA.triage ? triage(items) : checklists(items));
     if (s.retryable && !s.progress) c.appendChild(h('div', { class: 'chips' }, h('button', { class: 'chip pri', type: 'button', 'data-act': 'retry', text: '↻ Retry AI for remaining', onclick: () => JAA.run({ retry: true }) })));
     if (!running) {

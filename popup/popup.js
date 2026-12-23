@@ -134,7 +134,8 @@ function showResult(r) {
   if (!r) { box.innerHTML = '<span class="bad">No reply from the page.</span>'; next.hidden = true; return; }
   if (r.ok === false) { box.innerHTML = ''; const s = document.createElement('div'); s.className = 'bad'; s.textContent = r.error || 'Failed.'; box.appendChild(s); next.hidden = true; setFlow(2); return; }
   box.innerHTML = `<div><span class="pill ok">${r.filled} filled</span><span class="pill ai">${r.ai} AI</span><span class="pill todo">${r.todo} need you</span></div>`;
-  if (r.llmError) { const s = document.createElement('div'); s.className = 'bad'; s.textContent = 'Local AI: ' + r.llmError; box.appendChild(s); }
+  if (r.llmError) { const s = document.createElement('div'); s.className = 'bad'; s.textContent = /^Local AI/i.test(r.llmError) ? r.llmError : 'Local AI: ' + r.llmError; box.appendChild(s); }
+  if (r.aiOff) { const s = document.createElement('div'); s.className = 'muted'; s.textContent = r.aiOff; box.appendChild(s); }
   const n = document.createElement('div'); n.className = 'muted'; n.textContent = 'Details are on the page. Review everything, then press Submit yourself.'; box.appendChild(n);
   setFlow(3);
   next.hidden = false;

@@ -15,15 +15,15 @@
     ['enthusiastic', 'More enthusiastic', 'Make it sound more enthusiastic and warm, still professional and honest.']
   ];
   const CSS = `
-    :host{all:initial}
+    :host{all:initial;--jaa-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
     .bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0 8px;font:12px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#334155}
-    button{font:600 12px/1 inherit;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:7px;padding:5px 8px;cursor:pointer}
+    button{font:600 12px/1 var(--jaa-font);border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:7px;padding:5px 8px;cursor:pointer}
     button:hover{background:#e0e7ff}button:disabled{opacity:.55;cursor:default}
     button.g{background:#fff;border-color:#e2e8f0;color:#475569}
     button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
     .menu{display:none;gap:4px;flex-wrap:wrap;width:100%;padding:6px;border:1px solid #e0e7ff;border-radius:8px;background:#f8faff}
     .menu.open{display:flex}
-    input{flex:1;min-width:160px;font:12px inherit;border:1px solid #cbd5e1;border-radius:7px;padding:5px 7px}
+    input{flex:1;min-width:160px;font:12px var(--jaa-font);border:1px solid #cbd5e1;border-radius:7px;padding:5px 7px}
     .st{color:#64748b;font-size:11.5px;margin-left:4px}
     .st.err{color:#b91c1c}
     .st.warn{color:#92400e}`;

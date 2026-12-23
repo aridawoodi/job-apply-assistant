@@ -55,14 +55,14 @@
     host.id = 'jaa-tour-host';
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>
-      :host{all:initial}
+      :host{all:initial;--jaa-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
       .hole{position:fixed;border-radius:12px;box-shadow:0 0 0 4px rgba(99,102,241,.9),0 0 0 9999px rgba(15,23,42,.55);pointer-events:none;transition:all .25s ease;z-index:2147483640}
       .hole.none{box-shadow:0 0 0 9999px rgba(15,23,42,.55);width:0!important;height:0!important;left:50%!important;top:50%!important}
       .card{position:fixed;z-index:2147483647;width:340px;max-width:calc(100vw - 24px);background:#fff;border-radius:16px;box-shadow:0 18px 48px rgba(15,23,42,.35);padding:16px 18px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a;pointer-events:auto}
-      .n{font:700 11px/1 inherit;color:#6366f1;letter-spacing:.04em;text-transform:uppercase}
+      .n{font:700 11px/1 var(--jaa-font);color:#6366f1;letter-spacing:.04em;text-transform:uppercase}
       h3{margin:6px 0 6px;font-size:16px}p{margin:6px 0}
       .row{display:flex;gap:8px;align-items:center;margin-top:12px}.sp{flex:1}
-      button{border:0;border-radius:9px;padding:8px 13px;font:700 13px/1 inherit;cursor:pointer}
+      button{border:0;border-radius:9px;padding:8px 13px;font:700 13px/1 var(--jaa-font);cursor:pointer}
       .p{background:#4f46e5;color:#fff}.p:disabled{opacity:.5;cursor:default}.s{background:#f1f5f9;color:#334155}.l{background:none;color:#64748b;padding:8px 4px;font-weight:600}
       .dots{display:flex;gap:4px}.dots i{width:6px;height:6px;border-radius:50%;background:#e2e8f0}.dots i.on{background:#6366f1}
       .wait{color:#64748b;font-size:12px}

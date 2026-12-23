@@ -7,8 +7,9 @@
     <div class="tt"><strong>AI Job Application Assistant</strong><span id="ver" class="muted"></span></div>
     <button id="gear" class="icon" type="button" title="Profile &amp; settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7zm7.4-2.5a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6z"/></svg></button>
   </header>
-  <div id="whatsnew" class="wn" hidden><b>✨ New in v<span id="wnv"></span></b><button id="wnx" class="icon" type="button" title="Dismiss">×</button>
-    <ul><li>A short “Getting started” checklist</li><li>A practice form to try Fill safely</li><li>Easier work history editing</li><li>Resume match score, cover letters, tracker</li></ul>
+  <!-- rewrite this list for every release: scripts/lint.js fails while data-version is not the manifest version -->
+  <div id="whatsnew" class="wn" data-version="0.7.1" hidden><b>✨ New in v<span id="wnv"></span></b><button id="wnx" class="icon" type="button" title="Dismiss">×</button>
+    <ul><li>Several profiles, each with its own resume and answers</li><li>See which profile matches a job best</li><li>Switch profile, then Fill again on the same page</li><li>Tidier settings, setup and messages</li></ul>
     <a href="#" id="wntour">Take the 2-minute tour →</a></div>
   <nav class="flow" aria-label="How it works">
     <span class="fs on" data-step="1">1 Detect</span>

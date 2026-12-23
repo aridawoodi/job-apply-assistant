@@ -200,11 +200,11 @@
       for (const p of pending) p.item.pendingAI = data.settings.useLLM && JAA.fieldOn(data.settings, 'ai');
       JAA.ui.summary(live(), fields);
 
-      let llmError = null;
-      const summarize = (progress, retryable) => ({ ok: true, site: adapter.name, title: info0.title || '', company: info0.company || '', url: location.href, filled, ai, kept, todo: items.filter(i => i.status === 'todo' || (!i.status && i.pendingAI)).length, llmError, items, progress, retryable, unstuck, step, remember: data.settings.rememberAnswers !== false });
+      let llmError = null, aiOff = ''; // aiOff: the user's choice, said calmly; llmError: something went wrong
+      const summarize = (progress, retryable) => ({ ok: true, site: adapter.name, title: info0.title || '', company: info0.company || '', url: location.href, filled, ai, kept, todo: items.filter(i => i.status === 'todo' || (!i.status && i.pendingAI)).length, llmError, aiOff, items, progress, retryable, unstuck, step, remember: data.settings.rememberAnswers !== false });
       if (pending.length) {
         if (!data.settings.useLLM || !JAA.fieldOn(data.settings, 'ai')) {
-          llmError = data.settings.useLLM ? 'Local AI answers are turned off in Options → Fields to fill.' : 'Local AI is off (Options), so open questions were left for you.';
+          aiOff = data.settings.useLLM ? 'AI answers are off in Options → Fields to fill, so open questions are left for you.' : 'Local AI is off, so open questions are left for you. You can turn it on in Options → Local AI.';
         } else {
           pending.forEach(p => { p.item.pendingAI = true; p.essay = isEssay(p.f); });
           // short factual questions first; long free-text drafts last
@@ -309,13 +309,13 @@
         }
         for (const { f, item } of pending) {
           item.pendingAI = false;
-          if (!item.status) { item.status = 'todo'; item.why = item.why || (llmError ? 'Local AI unavailable' : 'No answer found'); C.mark(f, 'jaa-todo'); }
+          if (!item.status) { item.status = 'todo'; item.why = item.why || (aiOff ? 'Local AI is off, so this one is yours to answer.' : llmError ? 'Local AI unavailable' : 'No answer found'); C.mark(f, 'jaa-todo'); }
         }
       }
-      lastRetryable = items.some(i => i.status === 'todo' && /AI|Local AI/.test(i.why || ''));
+      lastRetryable = !aiOff && items.some(i => i.status === 'todo' && /AI|Local AI/.test(i.why || ''));
 
       const info = (adapter.jobInfo ? adapter.jobInfo() : {}) || {};
-      const summary = { ok: true, site: adapter.name, title: info.title || '', company: info.company || '', url: location.href, filled, ai, kept, todo: items.filter(i => i.status === 'todo').length, llmError, items, retryable: lastRetryable && data.settings.useLLM, unstuck, step, remember: data.settings.rememberAnswers !== false, scanned: fields.length };
+      const summary = { ok: true, site: adapter.name, title: info.title || '', company: info.company || '', url: location.href, filled, ai, kept, todo: items.filter(i => i.status === 'todo').length, llmError, aiOff, items, retryable: lastRetryable && data.settings.useLLM, unstuck, step, remember: data.settings.rememberAnswers !== false, scanned: fields.length };
       JAA.ui.summary(summary, fields);
       if (JAA.chat) JAA.chat.afterRun(summary, fields, opts);
       if (JAA.learn) JAA.learn.watch(fields, items, { company: summary.company, site: adapter.name });
