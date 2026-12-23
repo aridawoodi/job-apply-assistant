@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: Several profiles
+- **New (issue #12):** keep several named profiles, for example "Backend" and "Data engineer". Each has its own
+  resume, summary, work history, education, projects, skills, certifications, languages and saved answers.
+  Contact details, links, work authorization, self-identification, salary, writing style, settings and the
+  tracker are shared. Add one in Options → Profile (it starts as a copy of the current one) and switch in the
+  toolbar popup, the in-page panel or Options. With one profile, no picker is shown.
+- What you have today becomes the "Default" profile. None of it is moved or rewritten.
+- The tracker shows which profile filled an application. Tailored resumes and cover letters belong to the profile
+  they were made from, and are only attached while that profile is in use.
+- Backups cover every profile. Restoring one never deletes a profile that was added later.
+- No permission changes. Nothing is counted or sent anywhere.
+
 ## 0.6.9 (2026-12-09): Resume upload, tracker and model download fixes
 - **Fixed (issue #9):** a PDF resume was saved as an empty 0 KB file, so job sites received a blank upload
   (tailoring a PDF resume failed for the same reason). The PDF reader was handed the original file bytes and

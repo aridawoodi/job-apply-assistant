@@ -105,3 +105,8 @@ footer.about a{color:#4f46e5;font-weight:600;text-decoration:none}footer.about a
 .sites-ro li{padding:7px 12px}.sites-ro .host{font-weight:500}
 .site-ic{flex:none;width:8px;height:8px;border-radius:50%;background:#22c55e}.site-ic.off{background:#cbd5e1}
 .small-btn{padding:6px 10px;font-size:12px}
+
+.prof-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px}
+.prof-bar label{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0}
+.prof-bar select{width:auto;max-width:260px}
+.prof-bar [hidden]{display:none}

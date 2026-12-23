@@ -177,3 +177,10 @@ Run from `dev-tests/` with `NODE_PATH` pointing at a folder where Playwright is 
   strings; the invented claim is highlighted and the long answer shows its resume line; a row click and
   ArrowDown + Enter focus the field; Mark as fine moves an answer to Filled (solid outline); Rewrite with
   instruction redrafts with the instruction; typing in the empty field updates the polite live summary.
+
+## Several profiles (issue #12)
+- `node unit-profiles.js`: migration to "Default" (nothing moved), create/switch/rename/delete, writes from an old tab,
+  switches and writes at the same moment, backups from before and after profiles, tailored files per profile.
+- `node e2e-profiles.js`: the loaded extension in an installed Chrome with a throwaway browser profile. Needs no npm
+  packages (it drives Chrome over a pipe). Covers the pickers in Options, the popup and the page, Fill using the
+  chosen resume and answers, the tracker, late answers, an old Options tab with unsaved edits, and delete.

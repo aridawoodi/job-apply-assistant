@@ -305,7 +305,8 @@
       const extra = (JAA.jobMeta ? JAA.jobMeta() : {}) || {};
       // the practice page (inside the extension) shows a "Practice fill done" note; real sites never see this event
       if (location.protocol === 'chrome-extension:') { try { window.dispatchEvent(new CustomEvent('jaa-filled', { detail: { filled, todo: summary.todo } })); } catch (_) { /* ignore */ } }
-      send({ type: 'tracker:log', entry: { key: JAA.jobKey(location.href), company: summary.company, title: summary.title, url: (window.top === window ? location.href : (document.referrer || location.href)), formUrl: location.href, site: adapter.name, filled, ai, todo: summary.todo, location: extra.location || '', salary: extra.salary || '' } });
+      const usedProfile = (data.profileList || []).find(p => p.id === data.profileId);
+      send({ type: 'tracker:log', entry: { profileId: data.profileId, profileName: usedProfile ? usedProfile.name : '', key: JAA.jobKey(location.href), company: summary.company, title: summary.title, url: (window.top === window ? location.href : (document.referrer || location.href)), formUrl: location.href, site: adapter.name, filled, ai, todo: summary.todo, location: extra.location || '', salary: extra.salary || '' } });
       return summary;
     } catch (e) {
       C.blockSubmits(false);
@@ -329,12 +330,11 @@
     try { return scan(a).length >= 2; } catch (_) { return false; }
   }
 
-  // the newest tailored resume made for this job (Tailor page), if any
+  // the newest tailored resume made for this job from the active profile (Tailor page), if any
   async function tailoredForThisJob() {
     try {
-      const { tailored = [] } = await chrome.storage.local.get('tailored');
-      const k = JAA.jobKey(location.href);
-      return tailored.filter(t => t.jobKey === k).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+      const { tailored = [], profiles } = await chrome.storage.local.get(['tailored', 'profiles']);
+      return JAA.madeFor(tailored, JAA.jobKey(location.href), profiles && profiles.active);
     } catch (_) { return null; }
   }
   // "Attach to the application" from the Tailor page: put the tailored file into the resume upload

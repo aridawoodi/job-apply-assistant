@@ -250,6 +250,22 @@ async function fill(generic) {
   // issue #9: PDFs imported before 0.6.9 were saved as 0 KB; ask for a re-import
   chrome.storage.local.get('resume').then(({ resume }) => { if (JAA.resumeEmpty(resume)) $('emptyResume').hidden = false; }).catch(() => {});
   $('emptyResumeFix').onclick = e => { e.preventDefault(); openSection('resume'); };
+  // more than one profile: choose which one Fill uses
+  const drawProfiles = idx => {
+    const sel = $('profPick'); sel.innerHTML = '';
+    idx.list.forEach(p => sel.appendChild(new Option(p.name, p.id)));
+    sel.value = idx.active; $('profRow').hidden = idx.list.length < 2;
+  };
+  JAA.profiles.list().then(drawProfiles).catch(() => {});
+  $('profPick').onchange = async () => {
+    const name = $('profPick').selectedOptions[0].text;
+    const r = await JAA.profiles.switchTo($('profPick').value);
+    drawProfiles(await JAA.profiles.list());
+    $('profNote').hidden = false;
+    $('profNote').textContent = r.ok ? `Now using "${name}". Fields that are already filled on this page keep their answers.` : r.error;
+    const { resume } = await chrome.storage.local.get('resume');
+    $('emptyResume').hidden = !JAA.resumeEmpty(resume);
+  };
   const openSetup = step => chrome.runtime.sendMessage({ type: 'onboarding:open', step }, () => { void chrome.runtime.lastError; window.close(); });
   $('setupLink').onclick = e => { e.preventDefault(); openSetup(''); };
   initChecklist(checkAI);

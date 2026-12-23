@@ -4,7 +4,7 @@
  * A declarativeNetRequest rule (installOriginRules) removes the Origin header from THIS
  * extension's own requests to the local Ollama port, so no OLLAMA_ORIGINS setup is needed. */
 'use strict';
-importScripts('lib/defaults.js', 'lib/tailor.js', 'lib/guard.js', 'lib/cover.js', 'lib/resume.js', 'lib/extract.js', 'lib/rating.js', 'lib/activation.js');
+importScripts('lib/defaults.js', 'lib/profiles.js', 'lib/tailor.js', 'lib/guard.js', 'lib/cover.js', 'lib/resume.js', 'lib/extract.js', 'lib/rating.js', 'lib/activation.js');
 
 const ORIGINS_HINT =
   'Ollama refused the request (403). The extension normally fixes this by itself. Make sure Chrome is up to date (version 110 or newer), ' +
@@ -235,7 +235,7 @@ function visibleText(text) {
 }
 
 /* Session answer cache for short questions (cleared when profile/answers/settings change). */
-const cacheKey = (model, q) => model + '|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
+const cacheKey = (model, q, profileId) => model + '|' + profileId + '|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
 async function cacheGet() { try { return (await chrome.storage.session.get('answerCache')).answerCache || {}; } catch (_) { return {}; } }
 async function cachePut(entries) {
   try { const c = await cacheGet(); Object.assign(c, entries); const ks = Object.keys(c); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(k => delete c[k]); await chrome.storage.session.set({ answerCache: c }); } catch (_) { /* ignore */ }
@@ -283,14 +283,14 @@ async function checkChromeAI() {
 
 async function answerWithChromeAI(questions, opts) {
   opts = opts || {};
-  const { profile, answerBank } = await JAA.loadAll();
+  const { profile, answerBank, profileId } = await JAA.loadAll();
   const kind = opts.kind === 'essay' ? 'essay' : 'short';
   const cached = {};
   
   // Try session cache for short answers
   if (kind === 'short' && !opts.noCache) {
     const c = await cacheGet();
-    const cacheKey = (q) => 'chrome|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
+    const cacheKey = (q) => 'chrome|' + profileId + '|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
     for (const q of questions) { const v = c[cacheKey(q)]; if (v != null) cached[q.id] = v; }
     questions = questions.filter(q => !(q.id in cached));
     if (!questions.length) return { ok: true, answers: cached, cached: Object.keys(cached).length, engine: 'chrome' };
@@ -337,7 +337,7 @@ async function answerWithChromeAI(questions, opts) {
   
   if (kind === 'short') {
     const put = {};
-    const cacheKey = (q) => 'chrome|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
+    const cacheKey = (q) => 'chrome|' + profileId + '|' + JAA.normText(q.question) + '|' + (q.options || []).map(JAA.normText).join('/') + '|' + (q.type || '');
     for (const q of questions) if (answers[q.id] != null && answers[q.id] !== '') put[cacheKey(q)] = answers[q.id];
     cachePut(put);
   }
@@ -415,7 +415,7 @@ async function guardAnswers(questions, r, opts) {
 
 async function answerQuestionsRaw(questions, opts) {
   opts = opts || {};
-  const { profile, answerBank, settings } = await JAA.loadAll();
+  const { profile, answerBank, settings, profileId } = await JAA.loadAll();
   if (!settings.useLLM) return { ok: false, error: 'Local AI is turned off in Options.' };
   // the model never answers (or guesses) voluntary self-identification questions
   questions = (questions || []).filter(q => !JAA.isEeoText([q.question, q.label, q.desc, q.hint].filter(Boolean).join(' '), q.options));
@@ -448,7 +448,7 @@ async function answerQuestionsRaw(questions, opts) {
     const cached = {};
     if (kind === 'short' && !opts.noCache) {
       const c = await cacheGet();
-      for (const q of questions) { const v = c[cacheKey(settings.model, q)]; if (v != null) cached[q.id] = v; }
+      for (const q of questions) { const v = c[cacheKey(settings.model, q, profileId)]; if (v != null) cached[q.id] = v; }
       questions = questions.filter(q => !(q.id in cached));
       if (!questions.length) return { ok: true, answers: cached, cached: Object.keys(cached).length, engine: 'ollama' };
     }
@@ -486,7 +486,7 @@ async function answerQuestionsRaw(questions, opts) {
     const answers = parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : parsed;
     if (kind === 'short' && !opts.noCache) {
       const put = {};
-      for (const q of questions) if (answers[q.id] != null && answers[q.id] !== '') put[cacheKey(settings.model, q)] = answers[q.id];
+      for (const q of questions) if (answers[q.id] != null && answers[q.id] !== '') put[cacheKey(settings.model, q, profileId)] = answers[q.id];
       cachePut(put);
     }
     return { ok: true, answers: Object.assign({}, answers, cached), ms: Date.now() - t0, engine: 'ollama' };
@@ -604,13 +604,15 @@ chrome.runtime.onConnect.addListener(port => {
 
 /* ---------------- answer bank learning ---------------- */
 let bankLock = Promise.resolve();
-function learnAnswers(entries, force) {
+// profileId = the profile that filled the page: its answers go there even if you switched since
+function learnAnswers(entries, force, profileId) {
   const run = bankLock.then(async () => {
-    const { answerBank = [], settings = {} } = await chrome.storage.local.get(['answerBank', 'settings']);
+    const { settings = {} } = await chrome.storage.local.get('settings');
     if (settings.rememberAnswers === false && !force) return { ok: false, disabled: true, added: 0, updated: 0 };
     const clean = (entries || []).filter(e => e && e.q && !JAA.NEVER_LEARN.test(JAA.normText(e.q)) && String(e.a || '').length <= 4000);
-    const r = JAA.mergeIntoBank(answerBank, clean);
-    await chrome.storage.local.set({ answerBank: r.bank });
+    let r = null;
+    const w = await JAA.profiles.update(profileId, b => { r = JAA.mergeIntoBank(b.answerBank, clean); return { answerBank: r.bank }; });
+    if (!w.ok) return { ok: false, error: w.error, added: 0, updated: 0 };
     return { ok: true, added: r.added, updated: r.updated };
   });
   bankLock = run.catch(() => {});
@@ -705,6 +707,8 @@ async function logApplication(entry) {
     const isNew = findRow(apps, entry).i < 0;
     const row = upsert(apps, entry);
     Object.assign(row, { filled: entry.filled, ai: entry.ai, todo: entry.todo });
+    // which profile filled it; the name is kept too, so it still reads well after a rename or delete
+    if (entry.profileId) Object.assign(row, { profileId: entry.profileId, profileName: entry.profileName || '' });
     if (isNew || !row.firstFilled) row.firstFilled = row.date;
     return { ok: true, count: apps.length };
   });
@@ -810,7 +814,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'backup:list': return listBackups();
       case 'backup:now': return snapshot(msg.reason || 'manual', true);
       case 'backup:restore': return restoreBackup(msg.at);
-      case 'bank:learn': return learnAnswers(msg.entries, msg.force);
+      case 'bank:learn': return learnAnswers(msg.entries, msg.force, msg.profileId);
       case 'ollama:warm': return warmUp(msg.force);
       case 'tracker:log': return logApplication(msg.entry);
       case 'tracker:event': return trackerEvent(msg, sender);
@@ -858,7 +862,7 @@ function updateSession(key, patch, step) {
 }
 
 /* ---------------- automatic backups (rolling last 5) ---------------- */
-const BACKUP_KEYS = ['profile', 'answerBank', 'applications', 'settings'];
+const BACKUP_KEYS = ['profile', 'answerBank', 'applications', 'settings', 'profiles', 'profilesParked'];
 const MAX_BACKUPS = 5;
 const AUTO_BACKUP_EVERY_MS = 30 * 60 * 1000;
 function hashStr(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0; return h.toString(36) + ':' + str.length; }
@@ -868,6 +872,7 @@ function snapshot(reason, force) {
     const st = await chrome.storage.local.get(BACKUP_KEYS.concat(['backups']));
     if (st.settings && st.settings.autoBackup === false && !force) return { ok: false, disabled: true };
     const data = {}; BACKUP_KEYS.forEach(k => { if (st[k] !== undefined) data[k] = st[k]; });
+    if (data.profilesParked) data.profilesParked = JAA.profiles.withoutFiles(data.profilesParked);
     if (!data.profile && !(data.answerBank || []).length && !(data.applications || []).length) return { ok: false, empty: true };
     const backups = st.backups || [];
     const h = hashStr(JSON.stringify(data));
@@ -893,8 +898,8 @@ async function restoreBackup(at) {
   const b = backups.find(x => x.at === at);
   if (!b) return { ok: false, error: 'Backup not found.' };
   await snapshot('before restore', true);
-  await chrome.storage.local.set(b.data);
-  return { ok: true };
+  const { applications, settings } = b.data;
+  return JAA.profiles.restore(b.data, Object.assign({}, applications && { applications }, settings && { settings }));
 }
 let autoTimer = null;
 chrome.storage.onChanged.addListener((ch, area) => {
@@ -909,7 +914,7 @@ chrome.runtime.onStartup.addListener(() => { snapshot('browser start'); syncSite
 async function migrateExperience() {
   const { profile } = await chrome.storage.local.get('profile');
   if (!profile || (profile.expVersion || 0) >= JAA.EXP_VERSION) return;
-  await chrome.storage.local.set({ profile: JAA.migrateProfile(profile) });
+  await JAA.profiles.update('', b => ({ profile: JAA.migrateProfile(b.profile) }));
 }
 // v0.6.7: a fresh install opens the welcome page once (never on updates, reloads or Chrome updates)
 async function openWelcomeOnce() {
@@ -927,6 +932,7 @@ async function handleInstalled(details) {
   const { dataVersion } = await chrome.storage.local.get('dataVersion');
   if ((dataVersion || 2) < 4) await migrateV4();
   if ((dataVersion || 2) < 5) await migrateV5(details.reason);
+  if ((dataVersion || 2) < 6) await migrateV6();
   await migrateExperience();
   if (details.reason === 'update') await noteWhatsNew(details.previousVersion);
   await ratingInit();
@@ -1097,6 +1103,12 @@ async function migrateV5(reason) {
   if (settings) patch.settings = JAA.merge(JAA.DEFAULT_SETTINGS, settings);
   if (!tour && reason === 'update') patch.tour = { done: false, offered: false };
   await chrome.storage.local.set(patch);
+}
+// Several profiles (issue #12): the data you have becomes the "Default" profile. Nothing is moved or rewritten,
+// only the list of profiles is added next to it (lib/profiles.js).
+async function migrateV6() {
+  await JAA.profiles.ensure();
+  await chrome.storage.local.set({ dataVersion: 6 });
 }
 async function noteWhatsNew(prev) {
   const { settings } = await JAA.loadAll();
@@ -1309,9 +1321,8 @@ async function tailorOpen(msg, sender) {
   return { ok: true, id };
 }
 async function tailoredFor(key) {
-  const { tailored = [] } = await chrome.storage.local.get('tailored');
-  const hit = tailored.filter(t => t.jobKey === key).sort((a, b) => b.createdAt - a.createdAt)[0];
-  return { ok: true, entry: hit || null };
+  const { tailored = [], profiles } = await chrome.storage.local.get(['tailored', 'profiles']);
+  return { ok: true, entry: JAA.madeFor(tailored, key, JAA.profiles.index(profiles).active) };
 }
 async function tailoredSave(entry) {
   const { tailored = [] } = await chrome.storage.local.get('tailored');
@@ -1343,13 +1354,14 @@ async function tailoredAttach(msg) {
   } catch (e) { return { ok: false, error: 'Could not reach the application page (' + String(e && e.message || e) + '). Reload it and try again.' }; }
 }
 
-const V4_TYPES = new Set(['sites:list', 'sites:add', 'sites:remove', 'sites:offer', 'sites:decline', 'sites:sync', 'activation:get', 'activation:go', 'activation:dismiss', 'tracker:update', 'tracker:bookmark', 'tracker:get', 'tracker:list', 'page:status', 'feedback:add', 'diag:info', 'tour:open', 'cover:open', 'cover:save', 'cover:fill', 'match:ai', 'whatsnew:seen', 'privacy:open', 'ollama:status', 'ollama:fixOrigin', 'system:info', 'tailor:open', 'tailor:forJob', 'tailor:save', 'tailor:attach', 'onboarding:open', 'rating:get', 'rating:act']);
+const V4_TYPES = new Set(['profiles:switch', 'sites:list', 'sites:add', 'sites:remove', 'sites:offer', 'sites:decline', 'sites:sync', 'activation:get', 'activation:go', 'activation:dismiss', 'tracker:update', 'tracker:bookmark', 'tracker:get', 'tracker:list', 'page:status', 'feedback:add', 'diag:info', 'tour:open', 'cover:open', 'cover:save', 'cover:fill', 'match:ai', 'whatsnew:seen', 'privacy:open', 'ollama:status', 'ollama:fixOrigin', 'system:info', 'tailor:open', 'tailor:forJob', 'tailor:save', 'tailor:attach', 'onboarding:open', 'rating:get', 'rating:act']);
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // the practice page (and its tour) never writes to your real tracker, feedback or cover letters
   if (msg && sender && sender.url && sender.url.startsWith(chrome.runtime.getURL('practice/')) && /^(tracker:update|tracker:bookmark|feedback:add|cover:save)$/.test(msg.type)) {
     sendResponse({ ok: true, practice: true }); return false;
   }
   const handlers = {
+    'profiles:switch': () => JAA.profiles.switchTo(msg.id),
     'ollama:status': () => ollamaStatus(msg.url),
     'ollama:fixOrigin': () => installOriginRules(),
     'system:info': async () => { const info = await platformInfo(); return Object.assign(info, { recommended: recommendModel(info.ramGB), models: MODELS }); },
