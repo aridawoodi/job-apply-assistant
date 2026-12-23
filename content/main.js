@@ -40,6 +40,13 @@
     return fields;
   }
 
+  /* What Fill put on this page, and from which profile: element -> { value, profileId }. After you switch
+   * profiles, Fill replaces these answers if you haven't edited them. Anything you typed or changed stays. */
+  const ours = new WeakMap();
+  const elOf = f => f.el || (f.els && f.els[0]) || null;
+  const remember = (f, profileId) => { const el = elOf(f); if (el) ours.set(el, { value: C.readValue(f), profileId: profileId || '' }); };
+  const fromOtherProfile = (f, profileId) => { const o = ours.get(elOf(f)); return !!o && o.profileId !== (profileId || '') && !!o.value && C.readValue(f) === o.value; };
+
   const MAX_LLM_QUESTIONS = 30;
   let lastRetryable = false;
   // Answer bank used for matching: normal entries, plus company-specific templates
@@ -152,8 +159,16 @@
         const item = { id: f.id, label: f.label || f.question || f.name, kind: f.kind, required: !!f.required, desc: f.desc || '' };
         if (items.length) JAA.ui.summary(live(), fields); // tick the previous field off
         items.push(item);
-        if (!data.settings.overwriteExisting && C.hasValue(f)) { kept++; item.status = 'kept'; continue; }
+        const other = C.hasValue(f) && fromOtherProfile(f, data.profileId);
+        if (!other && !data.settings.overwriteExisting && C.hasValue(f)) { kept++; item.status = 'kept'; continue; }
         const r = C.resolve(f, data);
+        if (other) {
+          const v = r && 'value' in r ? r.value : null;
+          const next = v && typeof v === 'object' && !Array.isArray(v) ? v.name : v;
+          if (next != null && C.norm(String(next)) === C.norm(C.readValue(f))) { filled++; item.status = 'ok'; item.value = C.readValue(f); item.source = r.source; item.ruleKey = r.key; remember(f, data.profileId); continue; }
+          // nothing to replace it with (or a set of ticked boxes, where old and new would mix): you decide
+          if (next == null || f.kind === 'checkboxGroup') { item.status = 'todo'; item.why = 'This answer came from your other profile: check it'; C.mark(f, 'jaa-todo'); continue; }
+        }
         if (r && 'value' in r) {
           const res = await fillVerified(f, r.value, r.alts);
           if (res.ok) {
@@ -162,6 +177,7 @@
             if (res.guessed && !r.eeo) { item.guessed = true; item.from = String(Array.isArray(r.value) ? r.value[0] : r.value).slice(0, 80); }
             if (r.weak) { item.weak = true; item.bankQ = String(r.bankQ || '').slice(0, 120); }
             C.mark(f, item.guessed || item.weak ? 'jaa-check' : 'jaa-ok');
+            remember(f, data.profileId);
             continue;
           }
           if (res.unstuck) { unstuck.push(item.label); item.status = 'todo'; item.why = res.why; item.unstuck = true; C.mark(f, 'jaa-todo'); continue; }
@@ -171,6 +187,7 @@
           if (f.options && f.options.length && C.isClosedYesNo(f.options)) {
             item.status = 'todo'; item.why = 'Couldn\'t match your answer to Yes/No — pick one'; C.mark(f, 'jaa-todo'); continue;
           }
+          if (other) { item.status = 'todo'; item.why = 'This answer came from your other profile: check it'; C.mark(f, 'jaa-todo'); continue; }
           f.hint = r.value;
           pending.push({ f, item });
           continue;
@@ -277,7 +294,7 @@
               }
               const out = await fillVerified(f, a);
               if (out.ok) {
-                ai++; item.status = 'ai'; item.value = out.shown; item.source = 'ai'; item.essay = isEssay(f); C.mark(f, 'jaa-ai');
+                ai++; item.status = 'ai'; item.value = out.shown; item.source = 'ai'; item.essay = isEssay(f); C.mark(f, 'jaa-ai'); remember(f, data.profileId);
                 // answer guard (background): claims it removed / still flags, and the resume lines it drew on
                 const g = res.guard && res.guard[f.id];
                 if (g) { item.guard = g; item.sources = g.sources || []; if (g.flagged && g.flagged.length) item.flagged = g.flagged; }
@@ -415,11 +432,14 @@
       return false;
     }
     if (msg.type === 'jaa:fill') {
-      if (!msg.generic && !frameHasForm() && window.top !== window) return false;
-      if (!msg.generic && !frameHasForm()) {
+      // The popup reaches every frame at once and shows the first answer, so a frame without a form stays quiet.
+      // This holds for the careful generic fill too (any site that isn't built in, and detect-only ones).
+      const has = msg.generic ? scan(JAA.sites.generic).length >= 2 : frameHasForm();
+      if (!has && window.top !== window) return false;
+      if (!has) {
         // top frame without a form: if the form lives in an embedded ATS iframe, let that frame answer
         // other sites: a form in a sizeable iframe answers for itself (the popup injected it there too)
-        const generic = JAA.sites.detect(location).generic;
+        const generic = msg.generic || JAA.sites.detect(location).generic;
         const embedded = Array.from(document.querySelectorAll('iframe')).some(f => /greenhouse\.io|lever\.co|ashbyhq\.com/.test(f.src || '') || (generic && f.offsetHeight > 150 && f.offsetWidth > 200));
         if (embedded) return false;
       }

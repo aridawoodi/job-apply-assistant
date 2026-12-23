@@ -4,6 +4,7 @@ Setup: `npm i playwright && npx playwright install chromium`, then run from the 
 - `node test-live.js`: the same against live Greenhouse/Lever/Ashby postings (fills only, never submits).
 - `node mock-ollama.js` (env `ALLOW_EXT=0|1`), then `node e2e.js [url]`: loads the real unpacked extension in Chromium, imports the profile through Options, fills a live page, checks the tracker + CSV.
 - `e2e-embed.js` (embedded Greenhouse iframe) and `e2e-msg.js` (popup messaging + generic injection) expect `python3 -m http.server 8765` in `mocks/`.
+  Both also open real Lever/Greenhouse job pages and fill sample data there (they never submit).
 Paths inside assume `/workspace/job-apply-extension`; edit `EXT` if needed.
 - `node e2e-submit.js`: submission tracking with the loaded extension. All Greenhouse/Lever/Ashby traffic is intercepted by Playwright routes and served from `submit-mocks/` (submit -> confirmation, submit -> server 422 -> fix -> resubmit, native POST -> /thanks and /confirmation, browser-blocked required fields, v0.1 tracker migration, badge, toast, CSV). Nothing reaches the real sites.
 

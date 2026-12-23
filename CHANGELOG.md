@@ -7,6 +7,12 @@
   tracker are shared. Add one in Options → Profile (it starts as a copy of the current one) and switch in the
   toolbar popup, the in-page panel or Options. With one profile, no picker is shown.
 - What you have today becomes the "Default" profile. None of it is moved or rewritten.
+- **Match per profile:** on a job posting, the picker shows how well each profile's resume matches, and the match
+  card offers the better one when it is at least 10 points ahead. Scored on your computer, without AI.
+- **Fill again after switching:** Fill replaces the answers it took from the other profile. Anything you typed or
+  edited stays. An answer the new profile has nothing for is flagged for you to check.
+- **Fixed:** on careers pages that embed the application form in a frame, Fill from the toolbar popup could report
+  that it found no fields, because the outer page answered first. The frame with the form now answers.
 - The tracker shows which profile filled an application. Tailored resumes and cover letters belong to the profile
   they were made from, and are only attached while that profile is in use.
 - Backups cover every profile. Restoring one never deletes a profile that was added later.

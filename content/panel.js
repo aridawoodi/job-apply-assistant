@@ -66,7 +66,10 @@
     box.innerHTML = '';
     box.hidden = profileList.length < 2;
     if (box.hidden) return;
-    const sel = h('select', { class: 'sel', 'data-act': 'profile-pick', 'aria-label': 'Profile used by Fill' }, profileList.map(p => h('option', { value: p.id, text: p.name })));
+    const ps = JAA.match && JAA.match.profileScores ? await JAA.match.profileScores().catch(() => null) : null;
+    const alt = ps ? JAA.match.better(ps) : null;
+    box.innerHTML = ''; // two redraws can overlap while the scores are read
+    const sel = h('select', { class: 'sel', 'data-act': 'profile-pick', 'aria-label': 'Profile used by Fill' }, profileList.map(p => h('option', { value: p.id, text: p.name + (ps && ps.scores[p.id] != null ? ` · ${ps.scores[p.id]}% match` : '') })));
     sel.value = profileId;
     sel.addEventListener('change', async () => {
       const back = () => { sel.value = profileId; };
@@ -76,10 +79,14 @@
       sel.disabled = false;
       if (!r.ok) { back(); JAA.ui.toast(r.error || 'Could not switch profiles', 'err', 'AI Job Application Assistant'); return; }
       const name = (profileList.find(p => p.id === sel.value) || {}).name || '';
-      // Fill never replaces what is already in a field, so say so instead of leaving a mixed application
-      JAA.ui.toast(`Now using "${name}".` + (JAA.state ? ' Fields that are already filled keep their answers: reload the page, then press Fill.' : ''), 'ok', 'AI Job Application Assistant');
+      JAA.ui.toast(`Now using "${name}".` + (JAA.state ? ' Press "Fill again" to replace the answers from the other profile. What you typed yourself stays.' : ''), 'ok', 'AI Job Application Assistant');
     });
     box.appendChild(h('label', { class: 'muted', style: 'display:flex;gap:8px;align-items:center' }, 'Profile', sel));
+    if (alt) box.appendChild(h('div', { class: 'muted', style: 'margin-top:4px', 'data-act': 'profile-hint', text: `“${alt.name}” fits this job better: ${alt.score}% match, now ${alt.now}%.` }));
+    // this page was filled from another profile
+    const used = JAA.state && JAA.state.data && JAA.state.data.profileId;
+    if (used && used !== profileId) box.appendChild(h('button', { class: 'btns', type: 'button', style: 'margin-top:6px', 'data-act': 'fill-again', text: `⚡ Fill again with “${(profileList.find(p => p.id === profileId) || {}).name || ''}”`,
+      onclick: async e => { e.target.disabled = true; await JAA.run({ source: 'chat' }); profilePicker(box).catch(() => {}); } }));
   }
   // switched, renamed or added somewhere else (popup, Options, another tab)
   try {

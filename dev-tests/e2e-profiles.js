@@ -4,7 +4,8 @@
 //  C) Fill on a (mock) Lever page uses the chosen profile's resume and saved answer, and the tracker records it
 //  D) the in-page picker switches; an answer typed on a page filled earlier goes to the profile that filled it
 //  E) an Options tab with unsaved edits, opened before a switch, saves into its own profile
-//  F) delete a profile
+//  F) a job posting shows how well each profile matches, and offers the better one
+//  G) delete a profile
 // Needs no npm packages: it drives Chrome over a pipe. Every web request is answered here or blocked.
 // Run: node dev-tests/e2e-profiles.js      (CHROME=/path/to/chrome, SHOTS=/folder for screenshots)
 const { spawn } = require('child_process');
@@ -15,6 +16,8 @@ let failures = 0;
 const check = (c, m) => { console.log((c ? '  PASS ' : '  FAIL ') + m); if (!c) failures++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const JOB = 'https://jobs.lever.co/examplelabs/cccc-3333/apply';
+const POSTING = 'https://jobs.lever.co/examplelabs/dddd-4444';
+const AD = '<!doctype html><title>Example Labs - Data Engineer</title><div class="posting-headline"><h2>Data Engineer</h2></div><div data-qa="job-description"><p>' + 'We need a data engineer who builds pipelines with Python, SQL, Airflow, Spark, Snowflake and dbt. '.repeat(5) + '</p></div>';
 const li = (label, field) => `<li class="application-question"><label><div class="application-label">${label}</div><div class="application-field">${field}</div></label></li>`;
 const PAGE = `<!doctype html><title>Example Labs - Analytics Engineer</title><div class="posting-headline"><h2>Analytics Engineer</h2></div>
 <form id="application-form" method="POST"><ul>${li('Resume/CV', '<input type="file" name="resume">')}${li('Full name', '<input name="name" required>')}${li('Email', '<input name="email" type="email" required>')}
@@ -32,8 +35,9 @@ const file = (name, text) => ({ name, type: 'application/pdf', size: text.length
     if (m.method === 'Page.javascriptDialogOpening') { const a = dialogs.shift(); cdp('Page.handleJavaScriptDialog', { accept: a !== false, promptText: typeof a === 'string' ? a : undefined }, s).catch(() => {}); }
     if (m.method === 'Fetch.requestPaused') {
       const u = p.request.url;
+      const web = u.startsWith(JOB) ? PAGE : u.startsWith(POSTING) ? AD : '';
       if (/^chrome-extension:/.test(u)) return void cdp('Fetch.continueRequest', { requestId: p.requestId }, s).catch(() => {});
-      if (p.request.method === 'GET' && u.startsWith(JOB)) return void cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: Buffer.from(PAGE).toString('base64') }, s).catch(() => {});
+      if (p.request.method === 'GET' && web) return void cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: Buffer.from(web).toString('base64') }, s).catch(() => {});
       blocked.push(u); cdp('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, s).catch(() => {});
     }
   };
@@ -107,6 +111,15 @@ const file = (name, text) => ({ name, type: 'application/pdf', size: text.length
     check(await until(o, `state.base && state.profileId === '${dataId}'`), 'switched from the page');
     await evalIn(j1, "document.forms[0].elements['cards[a][field1]'].value = 'GopherCon'; await JAA.learn.flush('test')", true);
     check(await evalIn(o, `const s = await chrome.storage.local.get(['answerBank', 'profilesParked']); return !JSON.stringify(s.answerBank).includes('GopherCon') && JSON.stringify(s.profilesParked.default.answerBank).includes('GopherCon')`), 'an answer typed on the page filled with Default is saved to Default');
+    await evalIn(j1, "document.forms[0].elements['name'].value = 'Alex J. Morgan'", true);
+    const again = "JAA.ui.root().querySelector('[data-act=\"fill-again\"]')";
+    check(await until(j1, again, true), 'the panel offers "Fill again" with the new profile');
+    await shot(j1, '5-fill-again');
+    await evalIn(j1, again + '.click()', true);
+    check(await until(j1, "document.forms[0].elements['cards[a][field0]'].value === 'Data pipelines'"), 'Fill again replaces the other profile\'s answer');
+    check(await until(j1, '!' + again, true), 'the button goes away once the page is refilled');
+    const v3 = await values(j1) + '|' + await evalIn(j1, "return document.forms[0].elements['cards[a][field1]'].value");
+    check(v3 === 'Alex J. Morgan|alex@example.com|Data pipelines|data.pdf|GopherCon', 'resume replaced too; typed and edited answers stay: ' + v3);
     const v2 = await values(await fillPage());
     check(v2 === 'Alex Morgan|alex@example.com|Data pipelines|data.pdf', 'Data engineer: ' + v2);
     await sleep(300);
@@ -122,7 +135,25 @@ const file = (name, text) => ({ name, type: 'application/pdf', size: text.length
     await sleep(800); await ready(o);
     check(await evalIn(o, `const s = await chrome.storage.local.get(['profile', 'profilesParked']); return s.profile.summary === 'Backend engineer' && s.profile.phone === '555-0100' && s.profilesParked['${dataId}'].profile.summary === 'Edited in old tab' && state.profileId === 'default'`), 'summary saved to its own profile, phone shared, page now shows Default');
 
-    console.log('\nF) delete');
+    console.log('\nF) match per profile');
+    await evalIn(o, `await JAA.profiles.update('default', d => ({ profile: Object.assign({}, d.profile, { summary: 'Backend engineer who builds and runs services in the cloud', skills: ['Go', 'Kubernetes', 'SQL'] }) }));
+      await JAA.profiles.update('${dataId}', d => ({ profile: Object.assign({}, d.profile, { skills: ['Python', 'SQL', 'Airflow', 'Spark', 'Snowflake', 'dbt'] }) }));
+      await JAA.profiles.switchTo('default');`);
+    await sleep(500); await ready(o);
+    const post = await open(POSTING);
+    const btn = "document.getElementById('jaa-match-host').shadowRoot.querySelector('[data-act=\"use-profile\"]')";
+    check(await until(post, btn, true), 'the match card offers the better profile: ' + await evalIn(post, `return (${btn} || {}).textContent`, true).catch(() => 'none'));
+    await shot(post, '6-match');
+    await evalIn(post, 'await JAA.chat.openPanel()', true);
+    check(await until(post, `[...${root}.options].every(x => /% match$/.test(x.textContent)) && JAA.ui.root().querySelector('[data-act="profile-hint"]')`, true), 'the picker shows each score and a hint');
+    await shot(post, '7-picker-scores');
+    await evalIn(post, btn + '.click()', true);
+    check(await until(o, `state.base && state.profileId === '${dataId}'`), 'one click switches');
+    check(await until(post, `document.getElementById('jaa-match-host') && !${btn}`, true), 'and the card no longer offers it');
+    await ready(o);
+
+    console.log('\nG) delete');
+    await evalIn(o, "await JAA.profiles.switchTo('default')"); await until(o, "state.base && state.profileId === 'default'"); await ready(o);
     dialogs.push(true);
     await evalIn(o, "document.getElementById('profDelete').click()");
     check(await until(o, `state.base && state.profileList.length === 1 && state.profileId === '${dataId}' && state.profile.summary === 'Edited in old tab'`), 'deleting the active profile moves to the other one');

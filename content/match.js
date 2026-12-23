@@ -31,6 +31,27 @@
     const { resumeMaster, profile } = await chrome.storage.local.get(['resumeMaster', 'profile']);
     return lib().resumeTextOf(profile || {}, resumeMaster || null);
   }
+  // How well each of your profiles matches this job: { id: score }, or null (one profile, or no job description)
+  async function profileScores() {
+    if (JAA.demo) return null;
+    const text = jd();
+    const st = await chrome.storage.local.get(['profiles', 'profilesParked', 'profile', 'resumeMaster']);
+    const list = (st.profiles && st.profiles.list) || [];
+    if (list.length < 2 || text.length < 300) return null;
+    const out = {};
+    list.forEach(({ id }) => {
+      const b = id === st.profiles.active ? st : (st.profilesParked || {})[id] || {};
+      const rt = lib().resumeTextOf(b.profile || {}, b.resumeMaster || null);
+      if (rt && rt.trim().length >= 40) out[id] = lib().analyze(text, rt, {}).score;
+    });
+    return { active: st.profiles.active, list, scores: out };
+  }
+  // another profile that clearly fits this job better (10 points or more), or null
+  function better(ps) {
+    if (!ps || ps.scores[ps.active] == null) return null;
+    const best = ps.list.filter(p => ps.scores[p.id] != null).sort((a, b) => ps.scores[b.id] - ps.scores[a.id])[0];
+    return best.id !== ps.active && ps.scores[best.id] >= ps.scores[ps.active] + 10 ? { id: best.id, name: best.name, score: ps.scores[best.id], now: ps.scores[ps.active] } : null;
+  }
   const memo = {};
   async function get(force, opts) {
     opts = opts || {};
@@ -135,6 +156,7 @@
   function removeCard() { if (host) { host.remove(); host = null; } }
   async function showCard(m) {
     removeCard();
+    const alt = m.noResume ? null : better(await profileScores().catch(() => null));
     const h = JAA.ui.h;
     host = document.createElement('div');
     host.id = 'jaa-match-host';
@@ -151,6 +173,10 @@
         await chrome.storage.local.set({ matchDismissed });
       } })),
       render(h, m),
+      alt ? h('div', { class: 'row' }, h('button', { class: 's', type: 'button', style: 'flex:1', 'data-act': 'use-profile', text: `Use “${alt.name}” instead: ${alt.score}% match`, onclick: async () => {
+        const r = await send({ type: 'profiles:switch', id: alt.id });
+        if (r.ok) showCard(await get(false, {})); else JAA.ui.toast(r.error || 'Could not switch profiles', 'err', 'AI Job Application Assistant');
+      } })) : null,
       m.noResume ? null : h('div', { class: 'row' },
         h('button', { class: 'p', type: 'button', 'data-act': 'improve', text: 'Improve my resume for this job', onclick: () => { if (JAA.chat) JAA.chat.tailorResume(); } }),
         h('button', { class: 's', type: 'button', 'data-act': 'details', text: 'Details', onclick: () => { if (JAA.chat) JAA.chat.openPanel('resume'); } })),
@@ -178,7 +204,7 @@
     if (!JAA.demo) send({ type: 'page:status', kind: 'posting', site: adapter().name });
     return showCard(m);
   }
-  JAA.match = Object.assign(JAA.match || {}, { isPosting, get, render, ring, showCard, removeCard, maybeShow });
+  JAA.match = Object.assign(JAA.match || {}, { isPosting, get, profileScores, better, render, ring, showCard, removeCard, maybeShow });
 
   if (!top || window.__JAA_INJECTED_BY_POPUP__ || location.protocol === 'chrome-extension:') return;
   const idle = window.requestIdleCallback || (fn => setTimeout(fn, 200));

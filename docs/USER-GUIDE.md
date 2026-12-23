@@ -131,7 +131,8 @@ storage. The only network calls the extension makes go to Ollama on your own com
 **Several profiles.** Options → Profile → *+ New profile* copies the current profile so you can change its resume,
 experience, skills and saved answers for another kind of job. Choose the one Fill uses in the toolbar popup, the
 in-page panel or Options. Contact details, work authorization, self-identification, salary, writing style, settings
-and the tracker are shared. Fill never replaces answers already on a page: after switching, reload the page first.
+and the tracker are shared. On a job posting, the picker shows how well each profile matches. If you switch after
+filling a page, press *Fill again*: it replaces the other profile's answers and keeps what you typed or edited.
 Automatic snapshots cover every profile but not resume files; *Backup to file* includes them.
 
 Your profile, resume, answer bank, settings, chat history, tailored resumes and tracker live in
