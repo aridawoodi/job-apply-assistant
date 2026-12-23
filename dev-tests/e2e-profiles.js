@@ -71,6 +71,8 @@ const file = (name, text) => ({ name, type: 'application/pdf', size: text.length
     await until(pop, "document.getElementById('ver').textContent"); await sleep(300);
     check(await evalIn(pop, "return document.getElementById('profRow').hidden"), 'popup: no picker');
     await shot(o, '1-options-one');
+    const g = await open(page('options/options.html#profile'));
+    check(await until(g, "document.activeElement && document.activeElement.dataset.path === 'firstName'"), 'the gear still puts the cursor in the first profile field');
 
     console.log('\nB) create and switch');
     dialogs.push('Data engineer');

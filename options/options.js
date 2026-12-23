@@ -851,7 +851,7 @@ async function renderSites() {
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.userSites) renderSites(); });
   initChecklist();
   // deep links: options.html#profile, or a request from the chat/popup gear button
-  const goto = section => { const el = document.getElementById(section); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500); const first = el.querySelector('input, textarea, select'); if (first && section === 'profile') first.focus({ preventScroll: true }); };
+  const goto = section => { const el = document.getElementById(section); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500); const first = (section === 'profile' ? $('profileForm') : el).querySelector('input, textarea, select'); if (first && section === 'profile') first.focus({ preventScroll: true }); };
   const takeGoto = async () => { const { optionsGoto } = await chrome.storage.local.get('optionsGoto'); if (optionsGoto && Date.now() - optionsGoto.at < 15000) { await chrome.storage.local.remove('optionsGoto'); goto(optionsGoto.section); } };
   if (location.hash.length > 1) setTimeout(() => goto(location.hash.slice(1)), 50); else takeGoto();
   chrome.storage.onChanged.addListener(ch => { if (ch.optionsGoto && ch.optionsGoto.newValue) takeGoto(); if (ch.backups) renderBackups(); });
